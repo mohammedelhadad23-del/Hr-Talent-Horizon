@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && profile().active == true;
+    }
+    function isAdmin() { return active() && profile().role == 'admin'; }
+    function canRead() { return active() && (profile().role == 'admin' || profile().rd == true); }
+    function canEditAny() { return active() && (profile().role == 'admin' || profile().ed == true); }
+    function canEdit(m) {
+      return active() && (profile().role == 'admin' || profile().perms.get(m, 'none') == 'edit');
+    }
+
+    // الحسابات والصلاحيات
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin()
+        || (request.auth.uid == uid
+            && request.resource.data.role == 'admin'
+            && request.resource.data.active == true
+            && !exists(/databases/$(database)/documents/meta/init)
+            && existsAfter(/databases/$(database)/documents/meta/init));
+      allow update, delete: if isAdmin();
+    }
+
+    // علامة إعداد النظام لأول مرة
+    match /meta/init {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/meta/init)
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // الإعدادات العامة
+    match /settings/{id} {
+      allow read: if canRead();
+      allow write: if canEditAny();
+    }
+
+    // مرفقات (مقسمة أجزاء)
+    match /files/{id} {
+      allow read: if canRead();
+      allow write: if canEditAny();
+    }
+
+    // بيانات الأقسام: القراءة لأي مستخدم مفعّل له صلاحية، والكتابة حسب صلاحية القسم
+    match /hr_emp/{id}    { allow read: if canRead(); allow write: if canEdit('emp'); }
+    match /hr_rec/{id}    { allow read: if canRead(); allow write: if canEdit('rec'); }
+    match /hr_jobs/{id}   { allow read: if canRead(); allow write: if canEdit('rec'); }
+    match /hr_att/{id}    { allow read: if canRead(); allow write: if canEdit('att'); }
+    match /hr_shifts/{id} { allow read: if canRead(); allow write: if canEdit('att'); }
+    match /hr_lv/{id}     { allow read: if canRead(); allow write: if canEdit('lv'); }
+    match /hr_perf/{id}   { allow read: if canRead(); allow write: if canEdit('perf'); }
+    match /hr_trn/{id}    { allow read: if canRead(); allow write: if canEdit('trn'); }
+    match /hr_dept/{id}   { allow read: if canRead(); allow write: if canEdit('dept'); }
+    match /hr_leg/{id}    { allow read: if canRead(); allow write: if canEdit('leg'); }
+    match /hr_ben/{id}    { allow read: if canRead(); allow write: if canEdit('ben'); }
+    match /hr_ins/{id}    { allow read: if canRead(); allow write: if canEdit('ben'); }
+    match /hr_pols/{id}   { allow read: if canRead(); allow write: if canEdit('payroll'); }
+  }
+}
