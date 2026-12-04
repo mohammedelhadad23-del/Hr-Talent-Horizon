@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>نظام إدارة الموارد البشرية</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#12263f">
+<meta name="theme-color" content="#101a2e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,35 +12,41 @@
 <link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef2f6;--card:#fff;--ink:#14243a;--mut:#5d6b7e;--line:#d9e0e8;--nav:#12263f;--navt:#c9d6e6;--acc:#0f8b8d;--accb:#e0f3f3;--warn:#c77a00;--bad:#c0392b;--ok:#1d8a4e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1622;--card:#16222f;--ink:#e6edf5;--mut:#93a3b8;--line:#263548;--nav:#0a111b;--navt:#a9b8cc;--acc:#3cc3c5;--accb:#17353a;--warn:#e8a43a;--bad:#ef6b5b;--ok:#4cc27f}}
-:root[data-theme="dark"]{--bg:#0e1622;--card:#16222f;--ink:#e6edf5;--mut:#93a3b8;--line:#263548;--nav:#0a111b;--navt:#a9b8cc;--acc:#3cc3c5;--accb:#17353a;--warn:#e8a43a;--bad:#ef6b5b;--ok:#4cc27f}
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1b2437;--mut:#6b7689;--line:#e4e9f1;--nav:#101a2e;--navt:#b4c0d6;--acc:#4f46e5;--accb:#eef0ff;--warn:#d97706;--bad:#dc2626;--ok:#16a34a;--rad:14px;--sh:0 1px 2px #1b24370d,0 4px 14px #1b243710;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1120;--card:#141c2f;--ink:#e8edf7;--mut:#94a3bb;--line:#243049;--nav:#080d19;--navt:#a3b1c9;--acc:#818cf8;--accb:#1d2547;--warn:#fbbf24;--bad:#f87171;--ok:#4ade80;--sh:0 1px 2px #0006}}
+:root[data-theme="dark"]{--bg:#0b1120;--card:#141c2f;--ink:#e8edf7;--mut:#94a3bb;--line:#243049;--nav:#080d19;--navt:#a3b1c9;--acc:#818cf8;--accb:#1d2547;--warn:#fbbf24;--bad:#f87171;--ok:#4ade80;--sh:0 1px 2px #0006}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,Arial,sans-serif;display:flex;font-size:15px}
-nav{width:210px;background:var(--nav);padding:16px 10px;overflow:auto;flex:none}
-nav h1{color:#fff;font-size:16px;margin:4px 8px 14px;line-height:1.5}
-nav button{display:block;width:100%;text-align:right;background:none;border:0;color:var(--navt);padding:9px 12px;border-radius:8px;font:inherit;cursor:pointer}
-nav button:hover{background:#ffffff14}nav button.on{background:var(--acc);color:#fff;font-weight:600}
-main{flex:1;padding:22px;overflow:auto;min-width:0}
-h2{margin:0 0 14px;font-size:22px}h3{margin:0 0 10px;font-size:16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-.k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.k b{display:block;font-size:26px;font-weight:800}.k span{color:var(--mut);font-size:13px}
-.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
-.bar{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}.bar i{display:block;height:12px;background:var(--acc);border-radius:3px}.bar em{min-width:90px;font-style:normal}
-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
-label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}
-input,select{font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);min-width:120px;max-width:190px}
-.btn{font:inherit;background:var(--acc);color:#fff;border:0;border-radius:7px;padding:8px 16px;cursor:pointer;font-weight:600}
-.btn.s{padding:3px 9px;font-size:12px;margin-inline-start:4px}.btn.g{background:var(--mut)}.btn.r{background:var(--bad)}
-.tw{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;font-size:13.5px}
-th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut);font-weight:600;background:var(--bg)}
-.tag{padding:2px 9px;border-radius:99px;background:var(--accb);color:var(--acc);font-size:12px}.tag.w{background:#c77a0022;color:var(--warn)}.tag.b{background:#c0392b22;color:var(--bad)}
-.al{padding:8px 10px;border-radius:7px;margin:6px 0;background:#c77a0018;color:var(--warn);font-size:13.5px}
-.mut{color:var(--mut);font-size:13px}.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
-@media(max-width:760px){body{flex-direction:column}nav{width:100%;display:flex;gap:4px;padding:8px;position:sticky;top:0;z-index:5}nav h1{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}}
-.onlyp{display:none}@media print{nav,form,.noprint{display:none!important}.onlyp{display:block}@page{size:landscape;margin:8mm}th,td{padding:4px 5px;font-size:11px}main{padding:0}}
+body{background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,Arial,sans-serif;display:flex;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+nav{width:236px;background:linear-gradient(180deg,var(--nav),#16213a);padding:20px 12px;overflow:auto;flex:none}
+nav h1{color:#fff;font-size:17px;font-weight:800;margin:4px 10px 18px;line-height:1.5;letter-spacing:.2px}
+nav button{display:block;width:100%;text-align:right;background:none;border:0;color:var(--navt);padding:10px 14px;margin-bottom:2px;border-radius:10px;font:inherit;cursor:pointer;transition:background .15s,color .15s}
+nav button:hover{background:#ffffff14;color:#fff}nav button.on{background:var(--acc);color:#fff;font-weight:700;box-shadow:0 4px 12px #4f46e555}
+nav button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+main{flex:1;padding:28px 32px;overflow:auto;min-width:0;max-width:1500px}
+h2{margin:0 0 18px;font-size:24px;font-weight:800}h3{margin:0 0 12px;font-size:17px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:18px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:18px;box-shadow:var(--sh);border-top:3px solid var(--acc);transition:transform .15s}
+.k:hover{transform:translateY(-2px)}
+.k b{display:block;font-size:28px;font-weight:800}.k span{color:var(--mut);font-size:13px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:20px;margin-bottom:18px;box-shadow:var(--sh)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.bar{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px}.bar i{display:block;height:12px;background:linear-gradient(90deg,var(--acc),#a78bfa);border-radius:99px}.bar em{min-width:90px;font-style:normal}
+form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:4px;font-weight:600}
+input,select,textarea{font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:120px;max-width:200px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px #4f46e522}
+.btn{font:inherit;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:9px 18px;cursor:pointer;font-weight:700;transition:filter .15s,transform .1s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:scale(.97)}
+.btn.s{padding:4px 11px;font-size:12px;margin-inline-start:4px;border-radius:8px}.btn.g{background:#64748b}.btn.r{background:var(--bad)}
+.tw{overflow-x:auto;margin-top:14px;border:1px solid var(--line);border-radius:12px}table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut);font-weight:700;background:var(--bg);position:sticky;top:0}
+tr:last-child td{border-bottom:0}tbody tr:hover td,table tr:hover td{background:var(--accb)}
+.tag{padding:3px 11px;border-radius:99px;background:var(--accb);color:var(--acc);font-size:12px;font-weight:600}.tag.w{background:#d9770622;color:var(--warn)}.tag.b{background:#dc262622;color:var(--bad)}
+.al{padding:10px 14px;border-radius:10px;margin:6px 0;background:#d9770618;color:var(--warn);font-size:13.5px;border-inline-start:3px solid var(--warn)}
+.mut{color:var(--mut);font-size:13px}.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+@media(max-width:760px){body{flex-direction:column}nav{width:100%;display:flex;gap:4px;padding:8px;position:sticky;top:0;z-index:5;background:var(--nav)}nav h1{display:none}nav button{width:auto;white-space:nowrap;margin:0}main{padding:16px}h2{font-size:20px}}
+.onlyp{display:none}@media print{nav,form,.noprint{display:none!important}.onlyp{display:block}@page{size:landscape;margin:8mm}th,td{padding:4px 5px;font-size:11px}main{padding:0}.box,.k{box-shadow:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 body.ro #main .btn.r,body.ro #main input[type=file],body.ro #main label.btn{display:none!important}
 </style><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script></head><body>
 <nav id="nav"></nav><main id="main"></main>
@@ -52,7 +58,7 @@ if(typeof claude==='undefined'){window.claude={use:async()=>({save:async({filena
 <script>
 const $=s=>document.querySelector(s);
 window.FB_ON=!!(window.FIREBASE_CONFIG&&FIREBASE_CONFIG.apiKey&&!/PASTE|YOUR/i.test(FIREBASE_CONFIG.apiKey));const FC=new Map();
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='hr_sys_v1';const today=new Date().toISOString().slice(0,10);
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -354,25 +360,9 @@ function welMsg(r,e){const j=D.jobs.find(x=>x.id===r.job)||{},st=(r.od&&r.od.sta
 function welBtns(r,e){const ml=r.email,ph=waNum((e&&e.phone)||r.phone),m=encodeURIComponent(welMsg(r,e));
 return`${ml?`<a class="btn s" href="mailto:${esc(ml)}?subject=${encodeURIComponent('ترحيب وتأكيد القبول')}&body=${m}" target="_blank" rel="noopener">✉ ميل</a>`:''}${ph?`<a class="btn s" style="background:#1d8a4e" href="https://wa.me/${ph}?text=${m}" target="_blank" rel="noopener">💬 واتساب</a>`:''}<button class="btn s g" onclick="try{navigator.clipboard.writeText(welMsg(D.rec.find(x=>x.id==='${r.id}'),D.emp.find(x=>x.id==='${r.emp||''}')))}catch(e){}">نسخ</button>${!ml&&!ph?'<span class="mut">لا يوجد ميل أو هاتف</span>':''}`}
 const welBox=()=>`<div class="box noprint"><h3>رسالة الترحيب (تُرسل للمقبولين)</h3><p class="mut">استخدم {الاسم} {الوظيفة} {القسم} {تاريخ المباشرة} وهتتبدل ببيانات كل مقبول. أزرار الميل والواتساب بتفتح تطبيقك بالرسالة جاهزة، وإنت بتضغط إرسال.</p><textarea ${ta.replace('260px','100%').replace('60px','130px')} onchange="D.welcome=this.value;save();recruit()">${esc(D.welcome||WEL)}</textarea></div>`;
-function orgNode(n,lvl){const ch=D.dept.filter(x=>x.par===n.id),cnt=D.emp.filter(e=>e.dept===n.name).length;
-return`<li><div class="on"><b>${esc(n.name)}</b> <span class="tag ${lvl?'w':''}">${lvl?'قسم':'إدارة'}</span> <span class="mut">المدير المسؤول: <b>${esc(n.mgr||'—')}</b> | العاملون: ${cnt}${n.cap?' / '+n.cap:''}</span><span class="noprint"><button class="btn s" onclick="orgAdd('${n.id}')">+ قسم</button><button class="btn s g" onclick="orgEdit('${n.id}')">تعديل</button><button class="btn s r" onclick="orgDel('${n.id}')">حذف</button></span></div>${ch.length?`<ul>${ch.map(c=>orgNode(c,lvl+1)).join('')}</ul>`:''}</li>`}
 const orgAdd=par=>{window._of={mode:'add',par};orgV()},orgEdit=id=>{window._of={mode:'edit',id};orgV()};
 function orgDel(id){const n=D.dept.find(x=>x.id===id);if(D.dept.some(x=>x.par===id)){alert('احذف الأقسام التابعة أولاً');return}if(D.emp.some(e=>e.dept===n.name)){alert('فيه موظفين مسجلين على هذا القسم، انقلهم أولاً');return}if(!confirm('تأكيد الحذف؟'))return;D.dept=D.dept.filter(x=>x.id!==id);save();orgV()}
-function orgV0(){const f0=window._of,roots=D.dept.filter(x=>!x.par||!D.dept.some(y=>y.id===x.par)),desc=id=>D.dept.filter(x=>x.par===id).flatMap(x=>[x.id,...desc(x.id)]);let form='';
-if(f0){const n=f0.mode==='edit'?D.dept.find(x=>x.id===f0.id):{name:'',mgr:'',cap:0,par:f0.par},bad=f0.mode==='edit'?[n.id,...desc(n.id)]:[];
-form=`<div class="box noprint"><h3>${f0.mode==='edit'?'تعديل '+esc(n.name):f0.par?'إضافة قسم':'إضافة إدارة'}</h3><form id="of"><label>الاسم<input name="name" value="${esc(n.name)}"></label><label>المدير المسؤول (من موظفي الشركة)<select name="mgr"><option value="">—</option>${D.emp.map(e=>`<option ${e.name===n.mgr?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label><label>العدد المعتمد<input name="cap" type="number" value="${n.cap||0}"></label><label>يتبع<select name="par"><option value="">— إدارة رئيسية —</option>${D.dept.filter(x=>!bad.includes(x.id)).map(x=>`<option value="${x.id}" ${x.id===(n.par||'')?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><button class="btn">حفظ</button> <button type="button" class="btn g" onclick="_of=null;orgV()">إلغاء</button></form><datalist id="dlm">${D.emp.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist></div>`}
-$('#main').innerHTML=`<style>.tree,.tree ul{list-style:none;margin:0;padding:0}.tree ul{padding-inline-start:26px;margin-inline-start:12px;border-inline-start:2px solid var(--line)}.tree li{margin:8px 0}.on{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}</style><div class="top"><h2>الهيكل التنظيمي</h2><button class="btn noprint" onclick="orgAdd('')">+ إضافة إدارة</button></div>${form}<div class="box"><ul class="tree">${roots.map(r=>orgNode(r,0)).join('')||'<li class="mut">لا توجد إدارات.</li>'}</ul></div>`;
-const ofm=$('#of');if(ofm)ofm.onsubmit=ev=>{ev.preventDefault();const o={};new FormData(ev.target).forEach((v,k)=>o[k]=String(v).trim());if(!o.name){alert('الاسم مطلوب');return}
-if(D.dept.some(x=>x.id!==f0.id&&nz(x.name)===nz(o.name))){alert('⚠️ تكرار اسم: "'+o.name+'" موجود في الهيكل');return}o.cap=+o.cap||0;
-if(f0.mode==='edit'){const n=D.dept.find(x=>x.id===f0.id),old=n.name;Object.assign(n,o);if(old!==n.name){D.emp.forEach(e=>{if(e.dept===old)e.dept=n.name});D.jobs.forEach(j=>{if(j.dept===old)j.dept=n.name})}}else D.dept.push({id:uid(),...o});
-save();window._of=null;orgV()}}
-function ocNode(n,lvl){const ch=D.dept.filter(x=>x.par===n.id),cnt=D.emp.filter(e=>e.dept===n.name).length;
-return`<li><div class="nd ${lvl?'sec':'dep'}"><b>${esc(n.name)}</b><div class="mut">${lvl?'قسم':'إدارة'}</div><div>${esc(n.mgr||'—')}</div><div class="mut">${cnt} موظف</div></div>${ch.length?`<ul>${ch.map(c=>ocNode(c,lvl+1)).join('')}</ul>`:''}</li>`}
 function chairEdit(){const c=D.chair||{title:'رئيس مجلس الإدارة',name:''},t=prompt('المسمى',c.title);if(t===null)return;const n=prompt('الاسم',c.name);if(n===null)return;const ee=D.emp.find(e=>nz(e.name)===nz(n));if(n.trim()&&!ee){alert('الاسم لازم يكون من موظفي الشركة');return}D.chair={title:t.trim()||c.title,name:ee?ee.name:''};save();orgV()}
-function orgVprev(){if(window._of)window._ov2='list';const v=window._ov2||'chart';
-if(v==='list')orgV0();else{const roots=D.dept.filter(x=>!x.par||!D.dept.some(y=>y.id===x.par)),c=D.chair||{title:'رئيس مجلس الإدارة',name:''};
-$('#main').innerHTML=`<style>.oc{direction:ltr;overflow-x:auto;padding-bottom:10px}.oc ul{display:flex;justify-content:center;list-style:none;margin:0;padding:20px 0 0;position:relative}.oc li{text-align:center;position:relative;padding:20px 6px 0}.oc li::before,.oc li::after{content:'';position:absolute;top:0;right:50%;border-top:2px solid var(--line);width:50%;height:20px}.oc li::after{right:auto;left:50%;border-left:2px solid var(--line)}.oc li:only-child::before,.oc li:only-child::after{display:none}.oc li:only-child{padding-top:0}.oc li:first-child::before,.oc li:last-child::after{border:0 none}.oc li:last-child::before{border-right:2px solid var(--line);border-radius:0 6px 0 0}.oc li:first-child::after{border-radius:6px 0 0 0}.oc ul ul::before{content:'';position:absolute;top:0;left:50%;border-left:2px solid var(--line);height:20px}.oc>ul{padding-top:0}.nd{direction:rtl;display:inline-block;min-width:130px;max-width:190px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}.nd.chair{background:var(--acc);color:#fff;border-color:var(--acc)}.nd.chair .btn{background:#ffffff33}.nd.dep{border:2px solid var(--acc)}.nd.sec{background:var(--accb)}</style><div class="top"><h2>الهيكل التنظيمي</h2></div><div class="box"><div class="oc"><ul><li><div class="nd chair"><b>${esc(c.title)}</b><div>${esc(c.name||'—')}</div><button class="btn s noprint" onclick="chairEdit()">تعديل</button></div>${roots.length?`<ul>${roots.map(r=>ocNode(r,0)).join('')}</ul>`:''}</li></ul></div></div>`}
-$('#main').insertAdjacentHTML('afterbegin',`<div class="noprint" style="margin-bottom:12px"><button class="btn ${v==='chart'?'':'g'}" onclick="_ov2='chart';orgV()">عرض المخطط</button> <button class="btn ${v==='list'?'':'g'}" onclick="_ov2='list';orgV()">قائمة وتعديل</button> <button class="btn g" onclick="window.print()">طباعة</button></div>`)}
 function editForm(title,fields,o,onSave,back){
 $('#main').innerHTML=`<h2>${title}</h2><div class="box"><form id="gf">${fields.map(([k,l,t,op])=>{const O=typeof op==='function'?op():op;return t==='sel'?`<label>${l}<select name="${k}">${[...new Set([o[k],...(O||[])].filter(Boolean))].map(x=>`<option ${x===o[k]?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`:t==='area'?`<label>${l}<textarea name="${k}" ${ta}>${esc(o[k]||'')}</textarea></label>`:`<label>${l}<input name="${k}" type="${t==='num'?'number':t||'text'}"${t==='num'?' step="any"':''} value="${esc(o[k]??'')}"></label>`}).join('')}<button class="btn">حفظ التعديلات</button> <button type="button" class="btn g" id="gc">إلغاء</button></form></div>`;
 $('#gc').onclick=back;$('#gf').onsubmit=e=>{e.preventDefault();const v={};new FormData(e.target).forEach((x,k)=>v[k]=x);onSave(v)}}
