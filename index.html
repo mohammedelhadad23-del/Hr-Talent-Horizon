@@ -48,7 +48,7 @@ tr:last-child td{border-bottom:0}tbody tr:hover td,table tr:hover td{background:
 .onlyp{display:none}@media print{nav,form,.noprint{display:none!important}.onlyp{display:block}@page{size:landscape;margin:8mm}th,td{padding:4px 5px;font-size:11px}main{padding:0}.box,.k{box-shadow:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 body.ro #main .btn.r,body.ro #main input[type=file],body.ro #main label.btn{display:none!important}
-</style><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script></head><body>
+</style><link rel="stylesheet" href="theme.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script></head><body>
 <nav id="nav"></nav><main id="main"></main>
 <script src="firebase-config.js"></script>
 <script>
@@ -563,5 +563,6 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
+<script src="extras.js"></script>
 <script type="module" src="cloud.js"></script>
 </body></html>
