@@ -564,6 +564,6 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="extras.js"></script>
+<script src="extras.js"></script><script src="analytics.js"></script>
 <script type="module" src="cloud.js"></script>
 </body></html>
