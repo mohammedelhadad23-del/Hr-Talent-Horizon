@@ -1,6 +1,6 @@
 {
-  "name": "نظام إدارة الموارد البشرية",
-  "short_name": "الموارد البشرية",
+  "name": "HR Talent Horizon",
+  "short_name": "HR Talent Horizon",
   "description": "برنامج متكامل لإدارة الموارد البشرية بمزامنة لحظية",
   "start_url": "./",
   "scope": "./",

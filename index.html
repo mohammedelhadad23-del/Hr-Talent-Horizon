@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>نظام إدارة الموارد البشرية</title>
+<title>HR Talent Horizon</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#101a2e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="الموارد البشرية">
+<meta name="apple-mobile-web-app-title" content="HR Talent Horizon">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
@@ -110,7 +110,7 @@ dept:{t:'الهيكل التنظيمي',cols:[['name','الإدارة / القس
  calcH:['العدد الفعلي','الشاغر'],calc:r=>{const n=D.emp.filter(e=>e.dept===r.name).length;return[n,r.cap-n]}}};
 const NAV=[['dash','لوحة التحكم'],['emp'],['rec'],['att'],['payroll','المرتبات والأجور'],['lv'],['perf'],['trn'],['dept'],['ben'],['leg'],['settings','الإعدادات والمستخدمين']];
 let cur='dash';
-function nav(){$('#nav').innerHTML='<h1>نظام إدارة الموارد البشرية</h1>'+NAV.filter(([k])=>window.canView?canView(k):k!=='settings').map(([k,t])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')">${t||M[k].t}</button>`).join('')+(window.navExtra?navExtra():'')}
+function nav(){$('#nav').innerHTML='<h1>HR Talent Horizon</h1>'+NAV.filter(([k])=>window.canView?canView(k):k!=='settings').map(([k,t])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')">${t||M[k].t}</button>`).join('')+(window.navExtra?navExtra():'')}
 function go(k){cur=k;nav();render()}
 function taxMonthly(g){let a=g*12-20000;if(a<=40000)return 0;const br=[[40000,0],[55000,.1],[70000,.15],[200000,.2],[400000,.225],[1200000,.25],[Infinity,.275]];let t=0,p=0;for(const[l,r]of br){if(a>p)t+=(Math.min(a,l)-p)*r;p=l}return t/12}
 function payrollRow(e,mo){

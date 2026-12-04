@@ -1,5 +1,5 @@
 /* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
-const APP_VERSION='2.1.0',APP_DATE='2026-12-04';
+const APP_VERSION='2.1.1',APP_DATE='2026-12-04';
 (function(){
 const E=s=>esc(s);
 const CHANGES=['الإجازات الرسمية: تُسجل مرة وتسري على كل الموظفين ولا تُحسب غيابًا في الحضور والمرتبات ولا من رصيد الإجازة السنوية','تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
@@ -15,7 +15,7 @@ NAV.splice(at,0,['rep','التقارير والتحليلات'],['ast'],['ann'])
 /* التنقل */
 nav=function(){
  const items=NAV.filter(([k])=>window.canView?canView(k):k!=='settings');
- $('#nav').innerHTML=`<div class="brand"><img src="icon-192.png" alt=""><div><b>الموارد البشرية</b><small>Talent Horizon</small></div></div>
+ $('#nav').innerHTML=`<div class="brand"><img src="icon-192.png" alt=""><div><b>HR Talent Horizon</b><small>نظام إدارة الموارد البشرية</small></div></div>
  <div class="nsearch"><input id="gs" type="search" placeholder="🔍 بحث عن موظف..." autocomplete="off" oninput="gSearch(this.value)"><div id="gsr"></div></div>`
  +items.map(([k,t])=>`<button class="${k===cur?'on':''}" onclick="go('${k}')"><i>${ICON[k]||'•'}</i><span>${t||M[k].t}</span></button>`).join('')
  +(window.navExtra?navExtra():'')+`<div class="ver">الإصدار ${APP_VERSION}</div>`};
