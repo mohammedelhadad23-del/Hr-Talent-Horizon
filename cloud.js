@@ -70,13 +70,18 @@ async function onUser(u){ov('<div class="lg"><p style="text-align:center">جار
  catch(e){showBlocked('تعذر الاتصال بقاعدة البيانات: '+(e.message||e))}}
 window.fbLogout=()=>signOut(auth);
 
+/* عدّاد الاستخدام (من هذا الجهاز) */
+const uR=(s,one)=>{try{if(s.metadata&&s.metadata.fromCache)return;window.hrUse&&hrUse.r(one?1:Math.max(1,s.docChanges?s.docChanges().length:s.size||1))}catch(e){}};
+const uW=n=>{try{window.hrUse&&hrUse.w(n)}catch(e){}},uD=n=>{try{window.hrUse&&hrUse.d(n)}catch(e){}};
+window.hrStoreBytes=()=>{try{const te=new TextEncoder();let b=0,n=0;KEYS.forEach(k=>Object.values(SNAP[k]||{}).forEach(j=>{b+=te.encode(j).length+60;n++}));b+=te.encode(SNAP.__s||'').length;
+ const seen=new Set(),walk=o=>{if(!o||typeof o!=='object')return;if(o.fid&&o.size&&!seen.has(o.fid)){seen.add(o.fid);b+=+o.size;return}Object.values(o).forEach(walk)};walk(APPX().D());return b}catch(e){return 0}};
 /* ---------- المزامنة ---------- */
 function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=false}
 function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';APPX().setD(emptyD());
  let pend=KEYS.length+1;const done=()=>{if(--pend===0)ready0()};
- KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);if(!got){got=true;done()}}))});
- let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{if(!g){g=true;done()}}));
- if(ME.role==='admin')unsubs.push(onSnapshot(collection(db,'users'),s=>{USERS=s.docs.map(d=>({uid:d.id,...d.data()}));if(ready&&cur==='settings'&&!document.querySelector('#uf,#main input:focus'))render()},er=>console.warn('users',er.code)));
+ KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{uR(s);const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);if(!got){got=true;done()}}))});
+ let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{uR(s,1);const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{if(!g){g=true;done()}}));
+ if(ME.role==='admin')unsubs.push(onSnapshot(collection(db,'users'),s=>{uR(s);USERS=s.docs.map(d=>({uid:d.id,...d.data()}));if(ready&&cur==='settings'&&!document.querySelector('#uf,#main input:focus'))render()},er=>console.warn('users',er.code)));
 }
 function applyCol(k,snap){const D=APPX().D();let ch=false;
  snap.docChanges().forEach(c=>{const id=c.doc.id,pend=c.doc.metadata.hasPendingWrites;
@@ -113,7 +118,7 @@ function revert(){const D=APPX().D();KEYS.forEach(k=>{D[k]=Object.values(SNAP[k]
 function fail(er){console.error(er);alert('تعذر الحفظ في السحابة'+(er&&er.code==='permission-denied'?': ليس لديك صلاحية كافية':'')+'. هيتم تحديث البيانات من السيرفر.');startSync()}
 function commit(b){inflight++;setStatus();b.commit().then(()=>{},fail).finally(()=>{inflight--;setStatus()})}
 async function ext(o){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v);else await ext(v)}}}
-function upFile(v){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH)});commit(b);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
+function upFile(v){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH)});commit(b);uW(n);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
 async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
  try{const D=APPX().D(),ops=[];
   for(const k of KEYS){const arr=D[k];let mx=-1;arr.forEach(r=>{if(!r.id)r.id=uid();if(typeof r._o==='number'&&r._o>mx)mx=r._o});arr.forEach(r=>{if(typeof r._o!=='number')r._o=++mx});
@@ -122,14 +127,14 @@ async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
    for(const r of arr){await ext(r);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
    Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id))ops.push({k,id,del:1})})}
   const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});await ext(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
-  for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});commit(b)}
+  for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});commit(b);uW(ops.slice(i,i+400).filter(o=>!o.del).length);uD(ops.slice(i,i+400).filter(o=>o.del).length)}
   ops.forEach(o=>{if(o.k==='settings')SNAP.__s=o.js;else if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
  catch(e){fail(e)}
  pushing=false;if(again){again=false;push()}}
 
 /* ---------- الملفات (مقسمة على أجزاء) ---------- */
 window.fbFile=async f=>{if(!f||!f.fid)return null;if(FC.has(f.fid))return FC.get(f.fid);
- const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));const ps=s.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i);
+ const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));uR(s);const ps=s.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i);
  if(!ps.length||ps.length<ps[0].n){alert('الملف لسه بيتزامن، جرّب بعد لحظات');return null}
  const u=ps.map(p=>p.d).join('');FC.set(f.fid,u);return u};
 
@@ -146,7 +151,7 @@ window.navExtra=()=>{if(!ME)return'';const ios=/iphone|ipad/i.test(navigator.use
 const permsOf=(role,p)=>role==='admin'?{}:(PRE[role]?{...PRE[role]}:{...all('none'),...(p||{})});
 const flags=(role,perms)=>{const v=Object.values(perms);return{rd:role==='admin'||v.some(x=>x!=='none'),ed:role==='admin'||v.includes('edit')||v.includes('full')}};
 window.settingsV=()=>{const t=window._st||'users';
- $('#main').innerHTML=`<h2>الإعدادات والمستخدمين</h2><div class="noprint" style="margin-bottom:12px"><button class="btn ${t==='users'?'':'g'}" onclick="_st='users';render()">المستخدمون والصلاحيات</button> <button class="btn ${t==='data'?'':'g'}" onclick="_st='data';render()">البيانات والنسخ الاحتياطي</button></div>`+(t==='users'?usersBox():dataBox())};
+ $('#main').innerHTML=`<h2>الإعدادات والمستخدمين</h2><div class="noprint" style="margin-bottom:12px"><button class="btn ${t==='users'?'':'g'}" onclick="_st='users';render()">المستخدمون والصلاحيات</button> <button class="btn ${t==='data'?'':'g'}" onclick="_st='data';render()">البيانات والنسخ الاحتياطي</button> <button class="btn ${t==='use'?'':'g'}" onclick="_st='use';render()">حالة الاستخدام</button> <button class="btn ${t==='look'?'':'g'}" onclick="_st='look';render()">شكل التابات</button></div>`+(t==='users'?usersBox():t==='use'?useBox():t==='look'?lookBox():dataBox())};
 function usersBox(){const f=window._uf;
  const rows=USERS.map(u=>{const pv=Object.values(u.perms||{}),fu=pv.filter(x=>x==='full').length,ed=pv.filter(x=>x==='edit').length,vw=pv.filter(x=>x==='view').length;
   return`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${ROLEN[u.role]||u.role}</td><td>${u.role==='admin'?'كل الأقسام':`كامل ${fu} · تعديل ${ed} · عرض ${vw}`}</td><td><span class="tag ${u.active===false?'b':''}">${u.active===false?'موقوف':'نشط'}</span></td><td class="noprint"><button class="btn s g" onclick="uEdit('${u.uid}')">الصلاحيات</button>${u.uid!==ME.uid?`<button class="btn s g" onclick="uToggle('${u.uid}')">${u.active===false?'تفعيل':'إيقاف'}</button>`:''}<button class="btn s g" onclick="uReset('${esc(u.email)}')">رابط كلمة المرور</button></td></tr>`}).join('');
