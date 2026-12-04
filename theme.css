@@ -62,3 +62,23 @@ body[data-navp=top] nav h1,body[data-navp=bottom] nav h1{display:none}
 @media(max-width:760px){body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]){height:auto;min-height:100vh;overflow:visible}
 body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav{position:static;flex:none}
 body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) main{height:auto;overflow:visible;flex:none;min-height:100vh}}
+
+/* v2.3 لوحة التحليلات */
+.an-svg{width:100%;height:auto;display:block;overflow:visible}
+.an-svg [data-tip]{transition:opacity .15s}.an-svg [data-tip]:hover{opacity:.8}
+.an-filters{display:flex;flex-direction:column;gap:10px;padding:14px 18px}
+.an-seg{display:flex;gap:4px;flex-wrap:wrap;background:var(--bg);padding:4px;border-radius:12px;width:fit-content;max-width:100%}
+.an-seg button{border:0;background:transparent;padding:7px 14px;border-radius:9px;font-size:13px;cursor:pointer;color:var(--ink);font-family:inherit}
+.an-seg button.on{background:var(--acc);color:#fff;box-shadow:0 2px 8px #4f46e555}
+.an-sel{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.an-sel select{max-width:200px}
+.an-chips{display:flex;gap:6px;flex-wrap:wrap}.an-chip{background:var(--accb);color:var(--acc);padding:4px 10px;border-radius:99px;font-size:12px;cursor:pointer}
+.an-k b{font-size:26px}.an-d{display:block;margin-top:4px;font-size:11.5px;color:var(--mut)}.an-d.g{color:#059669}.an-d.b{color:#dc2626}
+.an-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.an-lg{display:flex;gap:14px;font-size:12px;margin-top:6px;color:var(--mut)}.an-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px}
+.an-bar{cursor:pointer}.an-bar:hover i{filter:brightness(1.1)}
+.dn li{cursor:pointer}.dn li:hover{opacity:.75}
+.an-heat{border-collapse:separate;border-spacing:3px;width:100%;font-size:12px;text-align:center}.an-heat td{border-radius:6px;padding:7px 4px;min-width:44px}.an-heat th{font-weight:600;color:var(--mut);font-size:12px;text-align:center}
+.an-t{width:100%;border-collapse:collapse}.an-t td{padding:8px 4px;border-bottom:1px solid var(--line)}
+#an-tip{position:fixed;display:none;background:#0f172a;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;pointer-events:none;z-index:99;white-space:nowrap;box-shadow:0 6px 18px #0005}
+@media(max-width:700px){.an-k b{font-size:22px}.an-sel select{max-width:48%;flex:1}}
+.an-two{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
