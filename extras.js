@@ -1,8 +1,8 @@
 /* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
-const APP_VERSION='2.1.1',APP_DATE='2026-12-04';
+const APP_VERSION='2.2.0',APP_DATE='2026-12-04';
 (function(){
 const E=s=>esc(s);
-const CHANGES=['الإجازات الرسمية: تُسجل مرة وتسري على كل الموظفين ولا تُحسب غيابًا في الحضور والمرتبات ولا من رصيد الإجازة السنوية','تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
+const CHANGES=['حالة الاستخدام في الإعدادات (القراءات والكتابة والتخزين مقابل حدود Firebase المجانية) وخيارات شكل وموضع التابات','الإجازات الرسمية: تُسجل مرة وتسري على كل الموظفين ولا تُحسب غيابًا في الحضور والمرتبات ولا من رصيد الإجازة السنوية','تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
 Object.assign(M,{
  ast:{t:'العهد والأصول',cols:[['emp','الموظف','sel',EM],['item','الصنف (لابتوب، هاتف، مفاتيح...)'],['serial','الرقم التسلسلي / الكود'],['date','تاريخ التسليم','date'],['st','الحالة','sel',['مع الموظف','تم الاستلام','مفقود','تالف']],['note','ملاحظات']],
   acts:[['استلام',r=>r.st='تم الاستلام']]},
@@ -12,6 +12,37 @@ Object.assign(M,{
 const ICON={dash:'📊',emp:'👥',rec:'🎯',att:'⏱️',payroll:'💰',lv:'🌴',perf:'⭐',trn:'🎓',dept:'🏢',ben:'🛡️',leg:'⚖️',rep:'📈',ast:'💼',ann:'📣',settings:'⚙️'};
 const at=NAV.findIndex(x=>x[0]==='settings');
 NAV.splice(at,0,['rep','التقارير والتحليلات'],['ast'],['ann']);
+
+/* ===== v2.2: حالة الاستخدام + شكل التابات ===== */
+const LK='hr_look',UK='hr_use';
+const LOOK=()=>{try{return Object.assign({shape:'pill',pos:'side'},JSON.parse(localStorage.getItem(LK)||'{}'))}catch(e){return{shape:'pill',pos:'side'}}};
+window.applyLook=()=>{const l=LOOK();document.body.dataset.navs=l.shape;document.body.dataset.navp=l.pos};
+window.setLook=(k,v)=>{const l=LOOK();l[k]=v;localStorage.setItem(LK,JSON.stringify(l));applyLook();nav();render()};
+applyLook();
+const pacDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date());
+function useLoad(){let u;try{u=JSON.parse(localStorage.getItem(UK)||'{}')}catch(e){u={}}if(!u.days)u.days={};return u}
+function useAdd(f,n){if(!(n>0))return;const u=useLoad(),d=pacDay(),x=u.days[d]||(u.days[d]={r:0,w:0,d:0});x[f]+=n;
+ Object.keys(u.days).sort().slice(0,-7).forEach(k=>delete u.days[k]);try{localStorage.setItem(UK,JSON.stringify(u))}catch(e){}}
+window.hrUse={r:n=>useAdd('r',n),w:n=>useAdd('w',n),d:n=>useAdd('d',n)};
+const LIM={r:50000,w:20000,d:20000,s:1024*1024*1024};
+const fmtB=b=>b>=1048576?(b/1048576).toFixed(2)+' MB':(b/1024).toFixed(1)+' KB';
+const nf=n=>Number(n).toLocaleString('en-US');
+function useBar(label,v,lim,txt,lt){const p=Math.min(100,v/lim*100),c=p>=80?'#dc2626':p>=50?'#d97706':'#10b981';
+ return`<div class="ub"><div class="top"><b>${label}</b><span><bdi>${txt||nf(v)}</bdi> من <bdi>${lt||nf(lim)}</bdi> (<bdi>${p<0.1&&v>0?'<0.1':p.toFixed(1)}%</bdi>)</span></div><div class="ubt"><i style="width:${Math.max(p,v>0?1:0)}%;background:${c}"></i></div></div>`}
+window.useBox=()=>{const u=useLoad(),d=pacDay(),t=u.days[d]||{r:0,w:0,d:0};
+ const sb=window.hrStoreBytes?hrStoreBytes():0,L=LOOK();
+ const hist=Object.keys(u.days).sort().reverse().map(k=>`<tr><td>${k}</td><td>${nf(u.days[k].r)}</td><td>${nf(u.days[k].w)}</td><td>${nf(u.days[k].d)}</td></tr>`).join('');
+ return`<div class="box"><h3>📊 حالة الاستخدام (الخطة المجانية في Firebase)</h3>
+ <p class="mut">اليوم بتوقيت Firebase (يبدأ منتصف الليل بتوقيت المحيط الهادئ، حوالي 10 صباحًا بتوقيت القاهرة): ${d}</p>
+ ${useBar('قراءات المستندات اليوم',t.r,LIM.r)}${useBar('كتابات المستندات اليوم',t.w,LIM.w)}${useBar('حذف المستندات اليوم',t.d,LIM.d)}${useBar('التخزين (تقدير)',sb,LIM.s,fmtB(sb),'1 GB')}
+ <div class="al" style="margin-top:14px"><b>ما اللي متقاس وما اللي تقديري:</b><br>• القراءات والكتابة والحذف: <b>معدودة من هذا الجهاز ومن هذا المتصفح فقط</b> من وقت تحديث البرنامج. استخدام الأجهزة التانية والمستخدمين التانيين مش داخل في الرقم، فالاستخدام الكلي لكل المشروع ممكن يكون أكبر.<br>• التخزين: <b>تقدير</b> من حجم البيانات والملفات اللي محملة في البرنامج، من غير الفهارس.<br>• البرنامج مقدرش يقرا العدّاد الرسمي من Firebase. للرقم الرسمي افتح Firebase Console، Firestore، تبويب Usage.<br>• حدود الخطة المجانية: 50,000 قراءة، 20,000 كتابة، 20,000 حذف يوميًا، و1 جيجابايت تخزين (<a href="https://firebase.google.com/docs/firestore/quotas" target="_blank" rel="noopener">المصدر</a>).</div>
+ <div class="tw"><table><tr><th>اليوم</th><th>قراءات</th><th>كتابات</th><th>حذف</th></tr>${hist||'<tr><td colspan="4" class="mut">لا توجد بيانات بعد.</td></tr>'}</table></div>
+ <p class="mut">آخر 7 أيام على هذا الجهاز. <a href="https://console.firebase.google.com/project/hr-talent-horizon/overview" target="_blank" rel="noopener">فتح Firebase Console</a></p></div>`};
+window.lookBox=()=>{const l=LOOK(),opt=(k,v,t)=>`<button class="btn ${l[k]===v?'':'g'}" onclick="setLook('${k}','${v}')">${t}</button> `;
+ return`<div class="box"><h3>🎨 شكل التابات</h3><p class="mut">الاختيار بيتحفظ على هذا الجهاز فقط.</p>
+ <p><b>الشكل</b></p><p>${opt('shape','pill','بيضاوي')}${opt('shape','circle','دائري')}${opt('shape','square','مربعات')}</p>
+ <p><b>المكان</b></p><p>${opt('pos','side','جانبي')}${opt('pos','top','فوق')}${opt('pos','bottom','تحت')}</p>
+ <p><button class="btn g" onclick="localStorage.removeItem('${LK}');applyLook();nav();render()">رجوع للشكل الأصلي</button></p></div>`};
 /* التنقل */
 nav=function(){
  const items=NAV.filter(([k])=>window.canView?canView(k):k!=='settings');
