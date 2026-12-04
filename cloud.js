@@ -1,0 +1,169 @@
+/* طبقة السحابة: Firebase Auth + Firestore (مزامنة لحظية) + الصلاحيات */
+import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins'];
+const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol'];
+const MODS=[['dash','لوحة التحكم'],['emp','شؤون العاملين'],['rec','التوظيف'],['att','الحضور والانصراف'],['payroll','المرتبات'],['lv','الإجازات'],['perf','تقييم الأداء'],['trn','التدريب'],['dept','الهيكل التنظيمي'],['ben','التأمينات والمزايا'],['leg','الشؤون القانونية']];
+const MODOF={dash:'dash',emp:'emp',efile:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg'};
+const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص'};
+const all=v=>Object.fromEntries(MODS.map(m=>[m[0],v]));
+const PRE={hr:all('full'),viewer:all('view'),
+ accountant:{...all('view'),payroll:'full',ben:'edit'},
+ manager:{...all('none'),dash:'view',emp:'view',att:'view',lv:'view',perf:'edit',trn:'view',dept:'view'},
+ recruiter:{...all('none'),rec:'full'},
+ payroll:{...all('none'),payroll:'full'},
+ attendance:{...all('none'),att:'full',lv:'full'},
+ personnel:{...all('none'),emp:'full',ben:'full',leg:'edit'}};
+const COLMOD={emp:'emp',rec:'rec',jobs:'rec',att:'att',shifts:'att',lv:'lv',perf:'perf',trn:'trn',dept:'dept',leg:'leg',ben:'ben',ins:'ben',pols:'payroll'};
+const modName=m=>(MODS.find(x=>x[0]===m)||[0,m])[1];
+const CH=700000;
+
+let app,auth,db,ME=null,SNAP={},USERS=[],unsubs=[],ready=false,seeding=false,inflight=0,timer=null,pushing=false,again=false,sec=null,rt=null;
+const APPX=()=>window.APP;
+const byO=(a,b)=>(a._o??1e9)-(b._o??1e9)||String(a.id).localeCompare(String(b.id));
+const cj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
+const level=m=>ME&&ME.role==='admin'?'edit':((ME&&ME.perms&&ME.perms[m])||'none');
+const defShifts=()=>[{id:'s1',name:'صباحي',start:'08:00',end:'17:00',grace:10,brk:60},{id:'s2',name:'مسائي',start:'16:00',end:'00:00',grace:10,brk:0},{id:'s3',name:'ليلي',start:'00:00',end:'08:00',grace:10,brk:0}];
+const defPol=()=>({id:'p1',name:'اللائحة الأساسية',div:30,otx:1.5,otBasis:'الأساسي',absx:1,udDeduct:true,udx:1,insPct:11,insMin:2700,insMax:16700,taxOn:true,exempt:20000,brk:[[40000,0],[55000,.1],[70000,.15],[200000,.2],[400000,.225],[1200000,.25],[1e12,.275]],freeMin:0,lateX:1,penCap:0,round:0});
+function emptyD(){const D={};KEYS.forEach(k=>D[k]=[]);D.dshift={};D.cfg={lateDed:true};D.pdef='';D.chair={title:'رئيس مجلس الإدارة',name:''};D.pyi={};return D}
+function ensureDefaults(D){KEYS.forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});if(!D.shifts.length)D.shifts=defShifts();if(!D.pols.length){D.pols=[defPol()];D.pdef='p1'}if(!D.pdef)D.pdef=D.pols[0].id;D.dshift=D.dshift||{};D.cfg=D.cfg||{lateDed:true};D.chair=D.chair||{title:'رئيس مجلس الإدارة',name:''};D.pyi=D.pyi||{};return D}
+function localD(){let D=null;try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}return ensureDefaults(D||emptyD())}
+
+if(window.FB_ON)boot();
+
+/* ---------- بدء التشغيل والدخول ---------- */
+function boot(){
+ injectCss();
+ try{app=initializeApp(FIREBASE_CONFIG);auth=getAuth(app);db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}
+ catch(e){ov('<div class="lg"><h2>خطأ في إعدادات Firebase</h2><p class="lm">راجع ملف firebase-config.js</p></div>');return}
+ onAuthStateChanged(auth,u=>{if(!u){teardown();ME=null;showLogin()}else onUser(u)});
+ addEventListener('online',setStatus);addEventListener('offline',setStatus);
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();window._ip=e;if(ME&&ready)nav()});
+}
+function injectCss(){const s=document.createElement('style');s.textContent=`
+#fbov{position:fixed;inset:0;background:var(--bg);z-index:99;display:none;align-items:center;justify-content:center;padding:16px}
+.lg{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px;width:min(420px,100%);box-shadow:0 8px 30px #0002}
+.lg h2{margin:0 0 16px;text-align:center}.lg form{display:flex;flex-direction:column;gap:12px;align-items:stretch}.lg input,.lg select{max-width:none;width:100%}
+.lm{color:var(--mut);font-size:13px;min-height:18px}.lg a{color:var(--acc);font-size:13px}
+#fbtoast{position:fixed;bottom:16px;inset-inline-start:16px;background:var(--acc);color:#fff;padding:10px 16px;border-radius:10px;z-index:60;cursor:pointer;display:none;box-shadow:0 4px 16px #0004}
+body.ro #main input[type=file],body.ro #main label.btn{display:none!important}
+body.nodel #main [onclick^="del("],body.nodel #main [onclick*="Del("],body.nodel #main [onclick*="delete "],body.nodel #main [onclick*="D.jobs=D.jobs.filter"],body.nodel #main [onclick*="orgReset"]{display:none!important}
+.nx{margin-top:16px;padding:10px;border-top:1px solid #ffffff22;font-size:12px;color:#c9d6e6;line-height:1.8}
+.pg{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+@media(max-width:760px){.nx{display:flex;gap:10px;align-items:center;margin:0;padding:0 8px;border:0;white-space:nowrap}}`;document.head.appendChild(s)}
+function ov(h){let o=document.getElementById('fbov');if(!o){o=document.createElement('div');o.id='fbov';document.body.appendChild(o)}o.innerHTML=h;o.style.display='flex'}
+const hideOv=()=>{const o=document.getElementById('fbov');if(o)o.style.display='none'};
+const authErr=e=>({'auth/invalid-credential':'البريد أو كلمة المرور غير صحيحة','auth/wrong-password':'كلمة المرور غير صحيحة','auth/user-not-found':'الحساب غير موجود','auth/invalid-email':'البريد غير صالح','auth/too-many-requests':'محاولات كتير، حاول بعد شوية','auth/network-request-failed':'مفيش اتصال بالإنترنت','auth/email-already-in-use':'البريد مستخدم من قبل','auth/weak-password':'كلمة المرور ضعيفة (٦ حروف على الأقل)'}[e&&e.code]||('خطأ: '+(e&&e.message||e)));
+function showLogin(msg){ov(`<div class="lg"><h2>نظام إدارة الموارد البشرية</h2><form id="lf"><label>البريد الإلكتروني<input id="le" type="email" autocomplete="username" required></label><label>كلمة المرور<input id="lp" type="password" autocomplete="current-password" required></label><button class="btn">تسجيل الدخول</button></form><p class="lm" id="lmsg">${msg||''}</p><a href="#" id="lfg">نسيت كلمة المرور؟</a></div>`);
+ $('#lf').onsubmit=async e=>{e.preventDefault();$('#lmsg').textContent='جارٍ الدخول...';try{await signInWithEmailAndPassword(auth,$('#le').value.trim(),$('#lp').value)}catch(er){$('#lmsg').textContent=authErr(er)}};
+ $('#lfg').onclick=async e=>{e.preventDefault();const m=$('#le').value.trim();if(!m){$('#lmsg').textContent='اكتب بريدك أولاً';return}try{await sendPasswordResetEmail(auth,m);$('#lmsg').textContent='تم إرسال رابط تغيير كلمة المرور على بريدك'}catch(er){$('#lmsg').textContent=authErr(er)}}}
+function showBlocked(msg){ov(`<div class="lg"><h2>تنبيه</h2><p>${esc(msg)}</p><button class="btn" id="lo">تسجيل الخروج</button></div>`);$('#lo').onclick=()=>signOut(auth)}
+function showBootstrap(u){ov(`<div class="lg"><h2>إعداد النظام لأول مرة</h2><p class="lm">أنت أول مستخدم، فهتتحول لـ <b>مدير النظام</b> وتقدر تضيف باقي الحسابات.</p><form id="bf"><label>اسمك<input id="bn" required></label><label><input type="radio" name="bm" value="empty" checked style="width:auto"> ابدأ بقاعدة بيانات فاضية</label><label><input type="radio" name="bm" value="local" style="width:auto"> ارفع البيانات الموجودة على هذا الجهاز للسحابة</label><button class="btn">تأكيد</button></form><p class="lm" id="bmsg"></p></div>`);
+ $('#bf').onsubmit=async e=>{e.preventDefault();$('#bmsg').textContent='جارٍ الإعداد...';try{const b=writeBatch(db);b.set(doc(db,'users',u.uid),{email:u.email,name:$('#bn').value.trim(),role:'admin',active:true,rd:true,ed:true,perms:{},created:serverTimestamp()});b.set(doc(db,'meta','init'),{by:u.uid,at:serverTimestamp()});await b.commit();window._seed=document.querySelector('input[name=bm]:checked').value;onUser(u)}catch(er){$('#bmsg').textContent='فشل الإعداد: '+(er.message||er)}}}
+async function onUser(u){ov('<div class="lg"><p style="text-align:center">جارٍ التحميل...</p></div>');
+ try{const ps=await getDoc(doc(db,'users',u.uid));
+  if(!ps.exists()){const mi=await getDoc(doc(db,'meta','init'));if(!mi.exists()){showBootstrap(u);return}showBlocked('حسابك لسه ما اتفعّلش. كلّم مدير النظام.');return}
+  const p=ps.data();if(p.active===false){showBlocked('تم إيقاف حسابك. كلّم مدير النظام.');return}
+  ME={uid:u.uid,email:u.email,...p};startSync()}
+ catch(e){showBlocked('تعذر الاتصال بقاعدة البيانات: '+(e.message||e))}}
+window.fbLogout=()=>signOut(auth);
+
+/* ---------- المزامنة ---------- */
+function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=false}
+function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';APPX().setD(emptyD());
+ let pend=KEYS.length+1;const done=()=>{if(--pend===0)ready0()};
+ KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);if(!got){got=true;done()}}))});
+ let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{if(!g){g=true;done()}}));
+ if(ME.role==='admin')unsubs.push(onSnapshot(collection(db,'users'),s=>{USERS=s.docs.map(d=>({uid:d.id,...d.data()}));if(ready&&cur==='settings'&&!document.querySelector('#uf,#main input:focus'))render()},er=>console.warn('users',er.code)));
+}
+function applyCol(k,snap){const D=APPX().D();let ch=false;
+ snap.docChanges().forEach(c=>{const id=c.doc.id,pend=c.doc.metadata.hasPendingWrites;
+  if(c.type==='removed'){if(D[k].some(x=>x.id===id)){D[k]=D[k].filter(x=>x.id!==id);ch=true}delete SNAP[k][id];return}
+  let v;try{v=JSON.parse(c.doc.data().j)}catch(e){return}v.id=id;const js=cj(v),i=D[k].findIndex(x=>x.id===id);
+  if(pend&&i>=0)return;
+  if(i<0){D[k].push(v);ch=true}else if(cj(D[k][i])!==js){D[k][i]=v;ch=true}
+  SNAP[k][id]=js});
+ if(ch)D[k].sort(byO);return ch}
+function applySet(s){if(!s.exists())return false;const j=s.data().j;if(!j||j===SNAP.__s)return false;let st;try{st=JSON.parse(j)}catch(e){return false}Object.assign(APPX().D(),st);SNAP.__s=j;return true}
+async function ready0(){const D=APPX().D();
+ const empty=!D.shifts.length&&!D.emp.length&&!D.pols.length&&!D.dept.length;
+ if(empty&&ME.role==='admin'){const mode=window._seed||'empty';window._seed=null;const B=mode==='local'?localD():ensureDefaults(emptyD());APPX().setD(ensureDefaults(B));seeding=true;await push();seeding=false}
+ else ensureDefaults(APPX().D());
+ ready=true;hideOv();if(!canView('dash')){const f=['emp','rec','att','payroll','lv','perf','trn','dept','ben','leg'].find(k=>canView(k));if(f)cur=f}startApp();setStatus()}
+let bn=null;
+function refreshSoon(){clearTimeout(rt);rt=setTimeout(()=>{if(!ready)return;const busy=document.querySelector('#gf,#of,#hf,#ef,#uf,#main input:focus,#main textarea:focus,#main select:focus');if(busy){toast(true);return}toast(false);nav();render()},500)}
+function toast(on){let t=document.getElementById('fbtoast');if(!t){t=document.createElement('div');t.id='fbtoast';t.textContent='🔄 فيه تحديثات جديدة من مستخدم آخر — اضغط للتحديث';t.onclick=()=>{toast(false);nav();render()};document.body.appendChild(t)}t.style.display=on?'block':'none'}
+
+/* ---------- الحفظ (فرق التغييرات ثم كتابة) ---------- */
+function canEditCur(){const m=MODOF[cur];const lv=m?level(m):(ME&&ME.ed?'edit':'none');return lv==='edit'}
+function changes(){const D=APPX().D(),keys=new Set(),dels=new Set();let set=false;
+ for(const k of KEYS){const seen=new Set();for(const r of D[k]){if(!r.id)r.id=uid();seen.add(r.id);if(SNAP[k][r.id]===undefined||cj(r)!==SNAP[k][r.id])keys.add(k)}
+  Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id)){dels.add(k);keys.add(k)}})}
+ const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(SNAP.__s&&cj(st)!==SNAP.__s)set=true;
+ return{keys,dels,set}}
+window.fbSave=()=>{if(!ME)return;const c=changes(),deny=[];
+ c.keys.forEach(k=>{const l=level(COLMOD[k]);if(l!=='edit'&&l!=='full')deny.push('التعديل في '+modName(COLMOD[k]))});
+ c.dels.forEach(k=>{if(level(COLMOD[k])!=='full')deny.push('الحذف من '+modName(COLMOD[k]))});
+ if(c.set&&!(ME.role==='admin'||ME.ed))deny.push('تعديل الإعدادات');
+ if(deny.length){alert('ليس لديك صلاحية: '+[...new Set(deny)].join('، '));revert();render();return}
+ clearTimeout(timer);timer=setTimeout(push,250);setStatus()};
+function revert(){const D=APPX().D();KEYS.forEach(k=>{D[k]=Object.values(SNAP[k]).map(j=>JSON.parse(j)).sort(byO)});if(SNAP.__s)Object.assign(D,JSON.parse(SNAP.__s))}
+function fail(er){console.error(er);alert('تعذر الحفظ في السحابة'+(er&&er.code==='permission-denied'?': ليس لديك صلاحية كافية':'')+'. هيتم تحديث البيانات من السيرفر.');startSync()}
+function commit(b){inflight++;setStatus();b.commit().then(()=>{},fail).finally(()=>{inflight--;setStatus()})}
+async function ext(o){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v);else await ext(v)}}}
+function upFile(v){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH)});commit(b);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
+async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
+ try{const D=APPX().D(),ops=[];
+  for(const k of KEYS){const arr=D[k];let mx=-1;arr.forEach(r=>{if(!r.id)r.id=uid();if(typeof r._o==='number'&&r._o>mx)mx=r._o});arr.forEach(r=>{if(typeof r._o!=='number')r._o=++mx});
+   const srt=[...arr].sort(byO);if(arr.some((r,i)=>r!==srt[i]))arr.forEach((r,i)=>r._o=i);
+   const seen=new Set();
+   for(const r of arr){await ext(r);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
+   Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id))ops.push({k,id,del:1})})}
+  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});await ext(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
+  for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});commit(b)}
+  ops.forEach(o=>{if(o.k==='settings')SNAP.__s=o.js;else if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
+ catch(e){fail(e)}
+ pushing=false;if(again){again=false;push()}}
+
+/* ---------- الملفات (مقسمة على أجزاء) ---------- */
+window.fbFile=async f=>{if(!f||!f.fid)return null;if(FC.has(f.fid))return FC.get(f.fid);
+ const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));const ps=s.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i);
+ if(!ps.length||ps.length<ps[0].n){alert('الملف لسه بيتزامن، جرّب بعد لحظات');return null}
+ const u=ps.map(p=>p.d).join('');FC.set(f.fid,u);return u};
+
+/* ---------- الصلاحيات في الواجهة ---------- */
+window.canView=k=>{if(!ME)return true;if(k==='dash')return ME.role==='admin'||!(ME.perms&&ME.perms.dash==='none');if(k==='settings')return ME.role==='admin';return level(MODOF[k]||k)!=='none'};
+window.guardRender=()=>{if(!ME)return false;const m=cur==='dash'?null:MODOF[cur];document.body.classList.toggle('ro',!!m&&level(m)==='view');document.body.classList.toggle('nodel',!!m&&level(m)!=='full');
+ if((cur==='settings'&&ME.role!=='admin')||(cur==='dash'&&!canView('dash'))||(m&&level(m)==='none')){$('#main').innerHTML='<div class="box"><h2>غير مصرح</h2><p>ليس لديك صلاحية على هذا القسم.</p></div>';return true}return false};
+function statusText(){if(!navigator.onLine)return '🟡 بدون إنترنت (هتتحفظ التعديلات لما النت يرجع)';return inflight?'🔄 جارٍ الحفظ...':'🟢 متصل ومتزامن'}
+function setStatus(){const e=document.getElementById('fbst');if(e)e.textContent=statusText()}
+window.navExtra=()=>{if(!ME)return'';const ios=/iphone|ipad/i.test(navigator.userAgent)&&!navigator.standalone;
+ return`<div class="nx"><div>👤 ${esc(ME.name||ME.email)}</div><div>${ROLEN[ME.role]||ME.role}</div><div id="fbst">${statusText()}</div>${window._ip?'<button onclick="_ip.prompt()">⬇ تثبيت التطبيق</button>':''}${ios?'<div>للتثبيت على آيفون: مشاركة ← إضافة إلى الشاشة الرئيسية</div>':''}<button onclick="fbLogout()">تسجيل الخروج</button></div>`};
+
+/* ---------- صفحة الإعدادات (إدارة المستخدمين) ---------- */
+const permsOf=(role,p)=>role==='admin'?{}:(PRE[role]?{...PRE[role]}:{...all('none'),...(p||{})});
+const flags=(role,perms)=>{const v=Object.values(perms);return{rd:role==='admin'||v.some(x=>x!=='none'),ed:role==='admin'||v.includes('edit')||v.includes('full')}};
+window.settingsV=()=>{const t=window._st||'users';
+ $('#main').innerHTML=`<h2>الإعدادات والمستخدمين</h2><div class="noprint" style="margin-bottom:12px"><button class="btn ${t==='users'?'':'g'}" onclick="_st='users';render()">المستخدمون والصلاحيات</button> <button class="btn ${t==='data'?'':'g'}" onclick="_st='data';render()">البيانات والنسخ الاحتياطي</button></div>`+(t==='users'?usersBox():dataBox())};
+function usersBox(){const f=window._uf;
+ const rows=USERS.map(u=>{const pv=Object.values(u.perms||{}),fu=pv.filter(x=>x==='full').length,ed=pv.filter(x=>x==='edit').length,vw=pv.filter(x=>x==='view').length;
+  return`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${ROLEN[u.role]||u.role}</td><td>${u.role==='admin'?'كل الأقسام':`كامل ${fu} · تعديل ${ed} · عرض ${vw}`}</td><td><span class="tag ${u.active===false?'b':''}">${u.active===false?'موقوف':'نشط'}</span></td><td class="noprint"><button class="btn s g" onclick="uEdit('${u.uid}')">الصلاحيات</button>${u.uid!==ME.uid?`<button class="btn s g" onclick="uToggle('${u.uid}')">${u.active===false?'تفعيل':'إيقاف'}</button>`:''}<button class="btn s g" onclick="uReset('${esc(u.email)}')">رابط كلمة المرور</button></td></tr>`}).join('');
+ return(f?uForm(f):'')+`<div class="box"><div class="top"><h3>المستخدمون</h3><button class="btn noprint" onclick="uNew()">+ مستخدم جديد</button></div><div class="tw"><table><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>الصلاحيات</th><th>الحالة</th><th></th></tr>${rows||'<tr><td colspan="6" class="mut">لا يوجد مستخدمون.</td></tr>'}</table></div><p class="mut">«إيقاف» بيمنع المستخدم من الدخول وقراءة البيانات. «رابط كلمة المرور» بيبعت له إيميل لتغيير كلمة المرور.</p></div>`}
+function uForm(f){const u=f.mode==='edit'?USERS.find(x=>x.uid===f.uid):{name:'',email:'',role:'hr',perms:PRE.hr},role=u.role,pm=permsOf(role,u.perms),self=f.mode==='edit'&&f.uid===ME.uid;
+ return`<div class="box noprint" id="uf"><h3>${f.mode==='edit'?'صلاحيات: '+esc(u.name):'مستخدم جديد'}</h3><form id="ufm"><label>الاسم<input name="name" value="${esc(u.name)}" required></label><label>البريد الإلكتروني<input name="email" type="email" value="${esc(u.email)}" ${f.mode==='edit'?'readonly':'required'}></label>${f.mode==='new'?'<label>كلمة مرور مبدئية (٦ حروف على الأقل)<input name="pw" type="text" minlength="6" required></label>':''}<label>الدور<select name="role" onchange="uPre(this.value)" ${self?'disabled':''}>${Object.keys(ROLEN).map(r=>`<option value="${r}" ${r===role?'selected':''}>${ROLEN[r]}</option>`).join('')}</select></label><div style="flex-basis:100%"><b>الصلاحية لكل قسم</b><div class="pg">${MODS.map(([k,l])=>`<label>${l}<select name="p_${k}">${[['none','لا يظهر'],['view','عرض فقط'],['edit','إضافة وتعديل'],['full','كامل (مع الحذف)']].map(([v,t])=>`<option value="${v}" ${(role==='admin'?'full':pm[k]||'none')===v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('')}</div></div><button class="btn">حفظ</button> <button type="button" class="btn g" onclick="_uf=null;render()">إلغاء</button></form><p class="lm" id="umsg"></p></div>`}
+window.uPre=r=>{const p=r==='admin'?all('full'):(PRE[r]||null);if(!p)return;MODS.forEach(([k])=>{const s=document.querySelector(`[name=p_${k}]`);if(s)s.value=p[k]})};
+window.uNew=()=>{window._uf={mode:'new'};render();bindU()};window.uEdit=id=>{window._uf={mode:'edit',uid:id};render();bindU()};
+function bindU(){const f=$('#ufm');if(!f)return;f.onsubmit=async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(f)),uf=window._uf,msg=$('#umsg');
+ let role=fd.role||'admin';const perms={};MODS.forEach(([k])=>perms[k]=fd['p_'+k]||'none');
+ try{if(uf.mode==='new'){msg.textContent='جارٍ إنشاء الحساب...';sec=sec||initializeApp(FIREBASE_CONFIG,'secondary');const a2=getAuth(sec),cr=await createUserWithEmailAndPassword(a2,fd.email.trim(),fd.pw);await signOut(a2);
+   await setDoc(doc(db,'users',cr.user.uid),{email:fd.email.trim(),name:fd.name.trim(),role,active:true,...flags(role,perms),perms:role==='admin'?{}:perms,created:serverTimestamp()});alert('تم إنشاء الحساب. اطلب منه يدخل بالبريد وكلمة المرور المبدئية.')}
+  else{const u=USERS.find(x=>x.uid===uf.uid);if(uf.uid===ME.uid)role='admin';await updateDoc(doc(db,'users',uf.uid),{name:fd.name.trim(),role,...flags(role,perms),perms:role==='admin'?{}:perms})}
+  window._uf=null;render()}catch(er){msg.textContent=authErr(er)}}}
+window.uToggle=async id=>{const u=USERS.find(x=>x.uid===id);if(!confirm(u.active===false?'تفعيل الحساب؟':'إيقاف الحساب؟'))return;await updateDoc(doc(db,'users',id),{active:u.active===false})};
+window.uReset=async m=>{try{await sendPasswordResetEmail(auth,m);alert('تم إرسال رابط تغيير كلمة المرور إلى '+m)}catch(e){alert(authErr(e))}};
+function dataBox(){return`<div class="box"><h3>البيانات والنسخ الاحتياطي</h3><p class="mut">كل التعديلات بتتحفظ تلقائيًا في Firebase وبتظهر عند كل المستخدمين لحظيًا.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="bkExport()">⬇ نسخة احتياطية (JSON)</button><label class="btn" style="flex-direction:row;font-size:15px;color:#fff;cursor:pointer">⬆ استرجاع نسخة<input type="file" hidden accept=".json" onchange="bkImport(this)"></label><button class="btn g" onclick="bkLocal()">رفع بيانات هذا الجهاز للسحابة</button></div><p class="mut">النسخة الاحتياطية تشمل البيانات فقط، أما المرفقات (الملفات) فمحفوظة في السحابة ولا تدخل الملف. «استرجاع نسخة» و«رفع بيانات الجهاز» بيستبدلوا بيانات السحابة بالكامل، وأي حاجة مش موجودة في النسخة هتتحذف.</p></div>`}
+window.bkExport=()=>{const D=APPX().D(),o={};KEYS.concat(SKEYS).forEach(k=>o[k]=D[k]);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='hr-backup-'+today+'.json';document.body.appendChild(a);a.click();a.remove()};
+window.bkImport=inp=>{const f=inp.files[0];if(!f)return;if(!confirm('سيتم استبدال كل بيانات السحابة بمحتوى النسخة. متابعة؟')){inp.value='';return}const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result),D=APPX().D();KEYS.concat(SKEYS).forEach(k=>{if(o[k]!==undefined)D[k]=o[k]});ensureDefaults(D);push();alert('تم الاسترجاع وجارٍ المزامنة');render()}catch(e){alert('ملف غير صالح')}};r.readAsText(f)};
+window.bkLocal=()=>{if(!confirm('سيتم استبدال كل بيانات السحابة ببيانات هذا الجهاز. متابعة؟'))return;const L=localD(),D=APPX().D();KEYS.concat(SKEYS).forEach(k=>{D[k]=L[k]});ensureDefaults(D);push();alert('جارٍ رفع البيانات');render()};
