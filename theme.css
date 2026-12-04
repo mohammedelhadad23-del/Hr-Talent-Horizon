@@ -46,8 +46,8 @@ body[data-navs=circle] nav button i{width:46px;height:46px;border-radius:50%;fon
 body[data-navs=circle] nav button.on{background:none;box-shadow:none;font-weight:700}body[data-navs=circle] nav button.on i{background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 4px 14px #4f46e588}
 body[data-navs=square] nav button{flex-direction:column;justify-content:center;text-align:center;gap:4px;font-size:12px;padding:10px 6px;border-radius:12px;background:#ffffff12;min-height:74px}
 body[data-navs=square] nav button i{width:34px;height:34px;font-size:20px;background:none}
-body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:6px}
-body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .brand,body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .nsearch,body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .nx,body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .ver{grid-column:1/-1}
+@media(min-width:761px){body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:6px}
+body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .brand,body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .nsearch,body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .nx,body[data-navs=square]:not([data-navp=top]):not([data-navp=bottom]) nav .ver{grid-column:1/-1}}
 body[data-navp=top],body[data-navp=bottom]{flex-direction:column}
 body[data-navp=bottom] nav{order:2}
 body[data-navp=top] nav,body[data-navp=bottom] nav{width:100%;height:auto;position:static;flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden;padding:8px 10px;gap:6px;flex:none;display:flex}
@@ -57,3 +57,6 @@ body[data-navp=top] nav .brand small,body[data-navp=bottom] nav .brand small,bod
 body[data-navp=top] nav .nx,body[data-navp=bottom] nav .nx{margin:0 auto 0 0;padding:0;background:none;flex:none}
 body[data-navp=top] nav h1,body[data-navp=bottom] nav h1{display:none}
 @media(max-width:760px){body[data-navs=circle] nav button i,body[data-navs=square] nav button i{display:grid}body[data-navs=pill] nav button i{display:none}body[data-navs=square] nav button{min-width:72px}}
+
+/* v2.2.1 على الموبايل التابات صف أفقي ثابت والصفحة تفتح قدامك */
+@media(max-width:760px){body[data-navp=side] nav,body[data-navp=top] nav,body[data-navp=bottom] nav{max-height:100px;overflow-x:auto;overflow-y:hidden}body[data-navp=side] nav button,body[data-navp=top] nav button,body[data-navp=bottom] nav button{flex:none;white-space:nowrap}main{min-height:0}}

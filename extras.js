@@ -1,5 +1,5 @@
 /* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
-const APP_VERSION='2.2.0',APP_DATE='2026-12-04';
+const APP_VERSION='2.2.1',APP_DATE='2026-12-04';
 (function(){
 const E=s=>esc(s);
 const CHANGES=['حالة الاستخدام في الإعدادات (القراءات والكتابة والتخزين مقابل حدود Firebase المجانية) وخيارات شكل وموضع التابات','الإجازات الرسمية: تُسجل مرة وتسري على كل الموظفين ولا تُحسب غيابًا في الحضور والمرتبات ولا من رصيد الإجازة السنوية','تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
@@ -137,3 +137,6 @@ const orr=render;
 render=function(){if(cur==='rep'){if(window.guardRender&&guardRender())return;return repV()}
  if(cur==='ast'||cur==='ann'){if(!D[cur])D[cur]=[]}return orr()};
 })();
+
+/* v2.2.1: فتح الصفحة من أولها عند الضغط على تاب */
+(function(){const g=window.go;if(g&&!g._sc){window.go=function(k){const nv=document.querySelector('nav'),sl=nv?nv.scrollLeft:0,st=nv?nv.scrollTop:0;const r=g.apply(this,arguments);if(nv){nv.scrollLeft=sl;nv.scrollTop=st}const m=document.querySelector('#main');if(m)m.scrollTop=0;window.scrollTo(0,0);const on=document.querySelector('nav button.on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'nearest'});return r};window.go._sc=1}})();
