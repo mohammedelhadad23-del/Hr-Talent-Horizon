@@ -1,8 +1,8 @@
 /* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
-const APP_VERSION='2.0.0',APP_DATE='2026-12-04';
+const APP_VERSION='2.1.0',APP_DATE='2026-12-04';
 (function(){
 const E=s=>esc(s);
-const CHANGES=['تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
+const CHANGES=['الإجازات الرسمية: تُسجل مرة وتسري على كل الموظفين ولا تُحسب غيابًا في الحضور والمرتبات ولا من رصيد الإجازة السنوية','تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
 Object.assign(M,{
  ast:{t:'العهد والأصول',cols:[['emp','الموظف','sel',EM],['item','الصنف (لابتوب، هاتف، مفاتيح...)'],['serial','الرقم التسلسلي / الكود'],['date','تاريخ التسليم','date'],['st','الحالة','sel',['مع الموظف','تم الاستلام','مفقود','تالف']],['note','ملاحظات']],
   acts:[['استلام',r=>r.st='تم الاستلام']]},
@@ -42,7 +42,7 @@ function reportData(){
  const cost=D.dept.map(d=>[d.name,D.emp.filter(e=>!e.exit&&e.dept===d.name).reduce((s,e)=>s+(+e.basic||0)+(+e.allow||0),0)]).filter(r=>r[1]>0);
  const pf=D.perf.map(r=>Math.round((+r.prod+ +r.qual+ +r.disc)/3));
  return{A,X,ex12,turn:Math.round(ex12/avgHc*1000)/10,avgAge:ages.length?Math.round(ages.reduce((a,b)=>a+b,0)/ages.length):0,avgTen:ten.length?Math.round(ten.reduce((a,b)=>a+b,0)/ten.length*10)/10:0,
-  gen:cnt(A,gender),typ:cnt(A,e=>e.type),dep:cnt(A,e=>e.dept),age:cnt(ages,a=>band(a,AB)),ten:cnt(ten,t=>band(t,TB)),lvT:Object.entries(lvT),att:cnt(att,a=>a.st),cost,
+  gen:cnt(A,gender),typ:cnt(A,e=>e.type),dep:cnt(A,e=>e.dept),age:cnt(ages,a=>band(a,AB)),ten:cnt(ten,t=>band(t,TB)),lvT:Object.entries(lvT),att:cnt(att,a=>(a.st==='غياب'||a.st==='إذن')&&isHol(a.date)?'عطلة رسمية':a.st),cost,
   trn:{n:D.trn.length,done:D.trn.filter(t=>t.st==='مكتمل').length,hrs:D.trn.reduce((s,t)=>s+(+t.hrs||0),0),cost:D.trn.reduce((s,t)=>s+(+t.cost||0),0)},
   leg:cnt(D.leg.filter(l=>l.st==='مفتوح'),l=>l.type),pf:cnt(pf,s=>s>=85?'ممتاز':s>=70?'جيد':s>=50?'مقبول':'ضعيف'),
   ast:D.ast?D.ast.filter(a=>a.st==='مع الموظف').length:0}}
@@ -67,6 +67,7 @@ function birthOf(e){const n=String(e.nid||'');if(/^[23][0-9]{13}$/.test(n))retur
 function nextOcc(m,d){const t=new Date(today);let x=new Date(t.getFullYear(),m-1,d);if(x<new Date(t.getFullYear(),t.getMonth(),t.getDate()))x=new Date(t.getFullYear()+1,m-1,d);return Math.round((x-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5)}
 function events(){const L=[];D.emp.filter(e=>!e.exit).forEach(e=>{const b=birthOf(e);if(b){const n=nextOcc(b[0],b[1]);if(n<=30)L.push([n,`🎂 عيد ميلاد ${E(e.name)}`])}
  if(e.start){const s=new Date(e.start);if(!isNaN(s)){const n=nextOcc(s.getMonth()+1,s.getDate()),y=new Date(today).getFullYear()-s.getFullYear()+(n>300?1:0);if(n<=30&&y>=1)L.push([n,`🏅 ${E(e.name)} يكمل ${y} سنة خدمة`])}}});
+ (D.hol||[]).forEach(h=>{const n=Math.round((new Date(h.from)-new Date(today))/864e5);if(n>=0&&n<=30)L.push([n,`🎌 إجازة رسمية: ${E(h.name)}`])});
  return L.sort((a,b)=>a[0]-b[0]).map(([n,t])=>`<div class="al ev">${t} <small>${n===0?'اليوم':n===1?'غدًا':'بعد '+n+' يوم'}</small></div>`).join('')}
 /* لوحة التحكم */
 const od=dash;
@@ -75,6 +76,31 @@ dash=function(){od();const m=$('#main'),ICN={'عدد العاملين':'👥','�
  const h=m.querySelector('h2');if(h)h.insertAdjacentHTML('afterend',`<p class="mut hello">${new Date().toLocaleDateString('ar-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}</p>`);
  const an=(D.ann||[]).filter(a=>a.st!=='مؤرشف').sort((a,b)=>a.date<b.date?1:-1).slice(0,5),ev=events();
  m.insertAdjacentHTML('beforeend',`<div class="two"><div class="box"><h3>📣 الإعلانات</h3>${an.length?an.map(a=>`<div class="ann"><b>${E(a.title)}</b> <small>${E(a.date)}</small><p>${E(a.det)}</p></div>`).join(''):'<p class="mut">لا توجد إعلانات. أضفها من قسم الإعلانات الداخلية.</p>'}</div><div class="box"><h3>🎉 مناسبات خلال 30 يوم</h3>${ev||'<p class="mut">لا توجد مناسبات قريبة.</p>'}</div></div>`)};
+
+/* الإجازات الرسمية (تسري على كل الموظفين، لا تُحسب غيابًا ولا من رصيد الإجازة) */
+const FIXH=[['01-07','عيد الميلاد المجيد'],['01-25','عيد الشرطة وثورة 25 يناير'],['04-25','عيد تحرير سيناء'],['05-01','عيد العمال'],['06-30','ذكرى ثورة 30 يونيو'],['07-23','ذكرى ثورة 23 يوليو'],['10-06','عيد القوات المسلحة']];
+const EST27=[['2027-03-09','2027-03-10','عيد الفطر (تقديري)'],['2027-05-03','','شم النسيم'],['2027-05-15','2027-05-17','وقفة عرفات وعيد الأضحى (تقديري)'],['2027-06-06','','رأس السنة الهجرية (تقديري)'],['2027-08-14','','المولد النبوي (تقديري)']];
+const HF=[['name','اسم المناسبة'],['from','من تاريخ','date'],['to','إلى تاريخ (اتركه فاضي لو يوم واحد)','date'],['note','ملاحظات']];
+const hcan=()=>window.canEditCur?canEditCur():true;
+const hlist=()=>(D.hol||[]).slice().sort((a,b)=>a.from<b.from?-1:1);
+const hdays=h=>Math.round((new Date(h.to||h.from)-new Date(h.from))/864e5)+1;
+const hadd=(name,from,to)=>{if(!D.hol)D.hol=[];if(D.hol.some(x=>x.from===from&&x.name===name))return 0;D.hol.push({id:uid(),name,from,to:to||'',note:''});return 1};
+window.holFix=()=>{const y=prompt('أضف الإجازات الرسمية ثابتة التاريخ لأي سنة؟',String(new Date().getFullYear()+(new Date().getMonth()>8?1:0)));if(!y||!/^20[0-9]{2}$/.test(y))return;let n=0;FIXH.forEach(([d,t])=>n+=hadd(t,y+'-'+d));save();alert('تمت إضافة '+n+' إجازة. راجع التواريخ لأن الوزارة قد تنقل بعضها ليوم الخميس.');render()};
+window.holEst=()=>{if(!confirm('هتضاف مناسبات 2027 المتغيرة (الأعياد وشم النسيم) بتواريخ تقديرية. لازم تراجعها وتعدلها بعد إعلان وزارة العمل. متابعة؟'))return;let n=0;EST27.forEach(([a,b,t])=>n+=hadd(t,a,b));save();alert('تمت إضافة '+n+' مناسبة، راجعها وعدّل التواريخ عند الإعلان الرسمي.');render()};
+window.holAdd=()=>editForm('إجازة رسمية جديدة',HF,{name:'',from:today,to:'',note:''},v=>{if(!v.name.trim()||!v.from){alert('الاسم والتاريخ مطلوبان');return}if(v.to&&v.to<v.from){alert('تاريخ النهاية قبل البداية');return}if(!D.hol)D.hol=[];D.hol.push({id:uid(),name:v.name.trim(),from:v.from,to:v.to||'',note:v.note||''});save();render()},()=>render());
+window.holEdit=id=>{const h=D.hol.find(x=>x.id===id);if(!h)return;editForm('تعديل إجازة رسمية',HF,h,v=>{if(!v.name.trim()||!v.from){alert('الاسم والتاريخ مطلوبان');return}if(v.to&&v.to<v.from){alert('تاريخ النهاية قبل البداية');return}Object.assign(h,{name:v.name.trim(),from:v.from,to:v.to||'',note:v.note||''});save();render()},()=>render())};
+window.holDel=id=>{if(!confirm('حذف هذه الإجازة الرسمية؟ الأيام دي هترجع تتحسب غياب لو مفيش حضور.'))return;D.hol=D.hol.filter(x=>x.id!==id);save();render()};
+function holBox(){const L=hlist(),ed=hcan(),y=new Date().getFullYear();
+ return`<div class="box"><div class="top"><h3>الإجازات الرسمية</h3>${ed?`<span class="noprint"><button class="btn s" onclick="holAdd()">+ إضافة</button> <button class="btn s g" onclick="holFix()">إضافة الثابتة لسنة</button> <button class="btn s g" onclick="holEst()">مقترح 2027 المتغير</button></span>`:''}</div>
+ <p class="mut">الإجازة الرسمية بتسري على كل الموظفين تلقائيًا: لا تُحسب غيابًا في تقرير الحضور ولا خصم غياب في المرتبات، ولا تُخصم من رصيد الإجازة السنوية أو العارضة لو وقعت داخلها. لو موظف اشتغل في اليوم ده وسُجل حضوره يفضل حضور كما هو (أجر الإضافي بيتراجع يدويًا).</p>
+ <div class="tw"><table><tr><th>المناسبة</th><th>من</th><th>إلى</th><th>الأيام</th><th>اليوم</th><th>ملاحظات</th><th class="noprint"></th></tr>${L.map(h=>`<tr><td><b>${E(h.name)}</b></td><td>${E(h.from)}</td><td>${E(h.to||h.from)}</td><td>${hdays(h)}</td><td>${WD[new Date(h.from).getDay()]}</td><td>${E(h.note||'')}</td><td class="noprint">${ed?`<button class="btn s" onclick="holEdit('${h.id}')">تعديل</button><button class="btn s r" onclick="holDel('${h.id}')">حذف</button>`:''}</td></tr>`).join('')||`<tr><td colspan="7" class="mut">لا توجد إجازات رسمية مسجلة. اضغط «إضافة الثابتة لسنة» لإضافة ${y} ثم أضف الأعياد المتغيرة (الفطر، الأضحى، شم النسيم، المولد) بعد إعلان التواريخ.</td></tr>`}</table></div></div>`}
+const olv=lvV;
+lvV=function(){
+ if(window._ls!=='hol'){olv();const bar=$('#main').querySelector('h2')?.nextElementSibling;if(bar)bar.insertAdjacentHTML('beforeend',`<button class="btn g" onclick="_ls='hol';render()">الإجازات الرسمية</button>`);return}
+ const tabs=[['pending','المنتظرة'],['approved','المعتمدة'],['rejected','المرفوضة'],['all','الكل'],['bal','الأرصدة المتبقية'],['pol','سياسات الإجازات'],['hol','الإجازات الرسمية']];
+ $('#main').innerHTML=`<h2>${M.lv.t}</h2><div class="noprint" style="margin-bottom:12px;display:flex;gap:6px;flex-wrap:wrap">${tabs.map(([k,l])=>`<button class="btn ${k==='hol'?'':'g'}" onclick="_ls='${k}';render()">${l}</button>`).join('')}</div>`+holBox()};
+const olD=lvDays;
+lvDays=function(r){let d=olD(r);if(r&&['سنوية','عارضة'].includes(r.type)&&r.from&&r.to&&D.hol&&D.hol.length){const a=new Date(r.from),b=new Date(r.to);let k=0;for(let t=new Date(a),i=0;t<=b&&i<400;t.setDate(t.getDate()+1),i++){const ds=t.getFullYear()+'-'+p2(t.getMonth()+1)+'-'+p2(t.getDate());if(isHol(ds))k++}return Math.max(0,d-k)}return d};
 /* التوجيه */
 const orr=render;
 render=function(){if(cur==='rep'){if(window.guardRender&&guardRender())return;return repV()}

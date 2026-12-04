@@ -86,6 +86,7 @@ const mn=t=>{const[a,b]=(t||'0:0').split(':');return +a*60+ +b};
 function attCalcOld(r){if(r.xo&&r.st==='حضور')return[r.xo.l+' د',(r.xo.h||0)+' س',(+r.xo.o||0).toFixed(1)+' س'];const[s,len]=SH[r.shift]||SH['صباحي'];if(r.st!=='حضور'||!r.in||!r.out)return['-','-','-'];
 let late=mn(r.in)-mn(s);if(late<-720)late+=1440;if(late>720)late-=1440;late=Math.max(0,late);
 const dur=(mn(r.out)-mn(r.in)+1440)%1440;const ot=Math.max(0,dur-len*60);return[late+' د',(dur/60).toFixed(1)+' س',(ot/60).toFixed(1)+' س']}
+function isHol(dt){return(D.hol||[]).some(h=>h.from&&h.from<=dt&&dt<=(h.to||h.from))}
 function lvDays(r){return Math.max(1,Math.round((new Date(r.to)-new Date(r.from))/864e5)+1)}
 const stages=['فرز السير الذاتية','مقابلة','اختبار فني','عرض عمل','تم التعيين','مرفوض'];
 const M={
@@ -114,7 +115,7 @@ function go(k){cur=k;nav();render()}
 function taxMonthly(g){let a=g*12-20000;if(a<=40000)return 0;const br=[[40000,0],[55000,.1],[70000,.15],[200000,.2],[400000,.225],[1200000,.25],[Infinity,.275]];let t=0,p=0;for(const[l,r]of br){if(a>p)t+=(Math.min(a,l)-p)*r;p=l}return t/12}
 function payrollRow(e,mo){
 const att=D.att.filter(a=>a.emp===e.name&&a.date.startsWith(mo));const hr=e.basic/30/8;
-const otH=att.reduce((s,a)=>s+parseFloat(attCalc(a)[2])||0,0),ab=att.filter(a=>a.st==='غياب').length;
+const otH=att.reduce((s,a)=>s+parseFloat(attCalc(a)[2])||0,0),ab=att.filter(a=>a.st==='غياب'&&!isHol(a.date)).length;
 const ot=otH*hr*1.5,gross=+e.basic+ +e.allow+ot,ins=Math.min(Math.max(+e.ins,2700),16700)*.11;
 const pen=D.leg.filter(l=>l.emp===e.name&&l.type==='جزاء'&&(l.date||'').startsWith(mo)).reduce((s,l)=>s+ +l.amt,0);
 const tax=taxMonthly(gross-ins),absd=ab*e.basic/30,net=gross-ins-tax-pen-absd-e.loan;
@@ -270,7 +271,7 @@ const old=e.name;Object.assign(e,o);if(old!==e.name)['att','lv','perf','trn','le
 function payRow2Old(e,mo){const att=D.att.filter(a=>a.emp===e.name&&a.date.startsWith(mo)),inc=+e.incent||0,gross=(+e.basic||0)+(+e.allow||0)+inc,daily=gross/30,hr=(+e.basic||0)/30/8;
 const otH=att.reduce((s,a)=>s+(parseFloat(attCalc(a)[2])||0),0),ot=otH*hr*1.5,ent=gross+ot;
 const share=Math.min(Math.max(+e.ins||0,2700),16700)*.11,tax=taxMonthly(ent-share);
-const ud=att.filter(a=>a.st==='إذن').length+D.lv.filter(l=>l.emp===e.name&&l.type==='بدون أجر'&&l.st==='معتمدة'&&(l.from||'').startsWith(mo)).reduce((s,l)=>s+lvDays(l),0),nd=att.filter(a=>a.st==='غياب').length;
+const ud=att.filter(a=>a.st==='إذن'&&!isHol(a.date)).length+D.lv.filter(l=>l.emp===e.name&&l.type==='بدون أجر'&&l.st==='معتمدة'&&(l.from||'').startsWith(mo)).reduce((s,l)=>s+lvDays(l),0),nd=att.filter(a=>a.st==='غياب'&&!isHol(a.date)).length;
 const med=+e.med||0,pen0=D.leg.filter(l=>l.emp===e.name&&l.type==='جزاء'&&(l.date||'').startsWith(mo)).reduce((s,l)=>s+(+l.amt||0),0),loan=+e.loan||0,ld=lateDed(e,att,gross),pen=pen0+ld;
 const udv=ud*daily,ndv=nd*daily,ded=share+tax+udv+ndv+med+pen+loan;
 return{ins:+e.ins||0,inc,gross,allow:Math.max(0,gross-(+e.ins||0)-inc),ot,ent,share,tax,ud,nd,udv,ndv,med,pen,loan,ded,net:ent-ded}}
@@ -295,7 +296,7 @@ const c=attCalc(r),[s,len]=SH[r.shift]||SH['صباحي'],end=mn(s)+len*60;let e=
 return{l:parseInt(c[0])||0,e,h:parseFloat(c[1])||0,o:parseFloat(c[2])||0}}
 function monthRows(e,mo){const ds=D.att.filter(a=>a.date.startsWith(mo)).map(a=>a.date).sort(),end=ds.length?+ds[ds.length-1].slice(8):0,[y,m]=mo.split('-').map(Number),rest=D.rest??5,out=[];
 for(let d=1;d<=end;d++){const dt=`${mo}-${p2(d)}`;if(e.start&&dt<e.start)continue;const r=D.att.find(a=>a.emp===e.name&&a.date===dt),wd=new Date(y,m-1,d).getDay();let st,i={l:0,e:0,h:0,o:0};
-if(r&&(r.st==='حضور'||r.st==='مأمورية')){st=r.st;i=dayInfo(r)}else if(r)st=r.st==='غياب'?'غياب':r.st;else if(wd===rest)st='راحة';
+if(r&&(r.st==='حضور'||r.st==='مأمورية')){st=r.st;i=dayInfo(r)}else if(r&&isHol(dt)&&(r.st==='غياب'||r.st==='إذن'))st='عطلة رسمية';else if(r)st=r.st==='غياب'?'غياب':r.st;else if(wd===rest)st='راحة';else if(isHol(dt))st='عطلة رسمية';
 else if(D.lv.some(l=>l.emp===e.name&&l.st==='معتمدة'&&l.from<=dt&&dt<=l.to))st='إجازة';else st='غياب (غير موجود)';
 out.push({dt,wd,r,st,i})}return out}
 function attExtra(){const t=window._at=window._at||'log';
@@ -326,7 +327,7 @@ const S=E.map(e=>{const R=monthRows(e,mo),L=R.filter(x=>x.i.l>0),Er=R.filter(x=>
 const nd=!D.att.some(a=>a.date.startsWith(mo));
 $('#rt').innerHTML=`<div class="box"><h3>ملخص شهر ${mo}</h3>${nd?'<p class="mut">لا توجد بيانات حضور لهذا الشهر. استورد كشف Excel أولاً.</p>':''}<div class="tw"><table><tr><th>الكود</th><th>البصمة</th><th>الاسم</th><th>الإدارة</th><th>أيام الحضور</th><th>أيام الغياب</th><th>التأخير</th><th>الانصراف المبكر</th><th>الإضافي (ساعة)</th><th class="noprint"></th></tr>${S.map(s=>`<tr><td>${esc(s.e.code)}</td><td>${esc(s.e.fp)}</td><td>${esc(s.e.name)}</td><td>${esc(s.e.dept)}</td><td>${s.pr}</td><td style="${s.ab?'color:var(--bad);font-weight:700':''}">${s.ab}</td><td>${s.lc} مرة / ${s.lm} د</td><td>${s.ec} مرة / ${s.em} د</td><td>${s.ot.toFixed(1)}</td><td class="noprint"><button class="btn s" onclick="_rv='${s.e.id}';repRun()">استعراض الشهر</button></td></tr>`).join('')||'<tr><td colspan="10" class="mut">لا توجد نتائج.</td></tr>'}</table></div></div>`;
 const v=D.emp.find(x=>x.id===window._rv);
-$('#rd').innerHTML=v?`<div class="box"><div class="top"><h3>استعراض ${mo}: ${esc(v.name)} (${esc(v.dept)})</h3><button class="btn s g noprint" onclick="_rv=null;repRun()">إغلاق</button></div><div class="tw"><table><tr><th>التاريخ</th><th>اليوم</th><th>الدخول</th><th>الخروج</th><th>ساعات العمل</th><th>التأخير (د)</th><th>انصراف مبكر (د)</th><th>الإضافي (س)</th><th>الحالة</th></tr>${monthRows(v,mo).map(x=>`<tr style="background:${x.st.startsWith('غياب')?'#c0392b1f':x.st==='راحة'?'#8883':x.st==='إجازة'?'#0f8b8d22':''}"><td>${x.dt}</td><td>${WD[x.wd]}</td><td>${esc(x.r?.in||'')}</td><td>${esc(x.r?.out||'')}</td><td>${x.i.h||''}</td><td style="${x.i.l?'color:var(--warn);font-weight:700':''}">${x.i.l||''}</td><td style="${x.i.e?'color:var(--warn);font-weight:700':''}">${x.i.e||''}</td><td>${x.i.o?(+x.i.o).toFixed(1):''}</td><td><b>${x.st}</b></td></tr>`).join('')||'<tr><td colspan="9" class="mut">لا توجد بيانات لهذا الشهر.</td></tr>'}</table></div></div>`:''}
+$('#rd').innerHTML=v?`<div class="box"><div class="top"><h3>استعراض ${mo}: ${esc(v.name)} (${esc(v.dept)})</h3><button class="btn s g noprint" onclick="_rv=null;repRun()">إغلاق</button></div><div class="tw"><table><tr><th>التاريخ</th><th>اليوم</th><th>الدخول</th><th>الخروج</th><th>ساعات العمل</th><th>التأخير (د)</th><th>انصراف مبكر (د)</th><th>الإضافي (س)</th><th>الحالة</th></tr>${monthRows(v,mo).map(x=>`<tr style="background:${x.st.startsWith('غياب')?'#c0392b1f':x.st==='راحة'?'#8883':x.st==='عطلة رسمية'?'#d9770622':x.st==='إجازة'?'#0f8b8d22':''}"><td>${x.dt}</td><td>${WD[x.wd]}</td><td>${esc(x.r?.in||'')}</td><td>${esc(x.r?.out||'')}</td><td>${x.i.h||''}</td><td style="${x.i.l?'color:var(--warn);font-weight:700':''}">${x.i.l||''}</td><td style="${x.i.e?'color:var(--warn);font-weight:700':''}">${x.i.e||''}</td><td>${x.i.o?(+x.i.o).toFixed(1):''}</td><td><b>${x.st}</b></td></tr>`).join('')||'<tr><td colspan="9" class="mut">لا توجد بيانات لهذا الشهر.</td></tr>'}</table></div></div>`:''}
 const xd=v=>{if(typeof v==='number')return new Date(Date.UTC(1899,11,30)+Math.floor(v)*864e5).toISOString().slice(0,10);const s=String(v).trim();let m=s.match(/([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})/);if(m)return m[1]+'-'+p2(m[2])+'-'+p2(m[3]);m=s.match(/([0-9]{1,2})[-/]([0-9]{1,2})[-/]([0-9]{4})/);return m?m[3]+'-'+p2(m[2])+'-'+p2(m[1]):s};
 const xt=v=>{if(v===''||v==null)return'';if(typeof v==='number'){const t=Math.round((v%1)*1440);return p2(Math.floor(t/60)%24)+':'+p2(t%60)}const m=String(v).match(/([0-9]{1,2}):([0-9]{2})/);return m?p2(m[1])+':'+m[2]:''};
 const findEmp=o=>(o.code&&D.emp.find(x=>String(x.code)===String(o.code)))||(o.fp&&D.emp.find(x=>String(x.fp||'')===String(o.fp)))||(o.nid&&D.emp.find(x=>String(x.nid||'')===String(o.nid)))||(o.name&&D.emp.find(x=>nz(x.name)===nz(o.name)))||null;
@@ -420,7 +421,7 @@ function lateDed(e,att,gross){if(!D.cfg.lateDed)return 0;const P=polOf(e);let m=
 function payRow2(e,mo){const P=polOf(e),att=D.att.filter(a=>a.emp===e.name&&a.date.startsWith(mo)),inc=+e.incent||0,gross=(+e.basic||0)+(+e.allow||0)+inc,daily=gross/P.div,hr=((P.otBasis==='الشامل'?gross:(+e.basic||0)))/P.div/8;
 const otH=att.reduce((s,a)=>s+(parseFloat(attCalc(a)[2])||0),0),ot=otH*hr*P.otx,ent=gross+ot;
 const ins=+e.ins||0,share=ins>0?P.insPct/100*Math.min(Math.max(ins,P.insMin),P.insMax):0,tax=P.taxOn?taxPol(ent-share,P):0;
-const ud=att.filter(a=>a.st==='إذن').length+D.lv.filter(l=>l.emp===e.name&&l.type==='بدون أجر'&&l.st==='معتمدة'&&(l.from||'').startsWith(mo)).reduce((s,l)=>s+lvDays(l),0),nd=att.filter(a=>a.st==='غياب').length;
+const ud=att.filter(a=>a.st==='إذن'&&!isHol(a.date)).length+D.lv.filter(l=>l.emp===e.name&&l.type==='بدون أجر'&&l.st==='معتمدة'&&(l.from||'').startsWith(mo)).reduce((s,l)=>s+lvDays(l),0),nd=att.filter(a=>a.st==='غياب'&&!isHol(a.date)).length;
 const med=+e.med||0;let pen0=D.leg.filter(l=>l.emp===e.name&&l.type==='جزاء'&&(l.date||'').startsWith(mo)).reduce((s,l)=>s+(+l.amt||0),0);if(P.penCap>0)pen0=Math.min(pen0,P.penCap*daily);
 const loan=+e.loan||0,pen=pen0+lateDed(e,att,gross),udv=P.udDeduct?ud*daily*(+P.udx||0):0,ndv=nd*daily*(+P.absx||1),ded=share+tax+udv+ndv+med+pen+loan;let net=ent-ded;if(P.round>0)net=Math.round(net/P.round)*P.round;
 return{ins,inc,gross,allow:Math.max(0,gross-ins-inc),ot,ent,share,tax,ud,nd,udv,ndv,med,pen,loan,ded,net}}
