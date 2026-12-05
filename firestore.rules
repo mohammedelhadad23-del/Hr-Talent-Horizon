@@ -20,7 +20,7 @@ service cloud.firestore {
     function isOwner() { return request.auth.token.email == '__OWNER_EMAIL__'; }
     function canEditAny() { return active() && (profile().role == 'admin' || profile().ed == true); }
     function canEdit(m) {
-      return active() && (profile().role == 'admin' || profile().perms.get(m, 'none') == 'edit');
+      return active() && (profile().role == 'admin' || profile().perms.get(m, 'none') in ['edit','full']);
     }
 
     // الحسابات والصلاحيات
@@ -71,6 +71,25 @@ service cloud.firestore {
     match /hr_ben/{id}    { allow read: if canReadMod('ben'); allow write: if canEdit('ben'); }
     match /hr_ins/{id}    { allow read: if canReadMod('ben'); allow write: if canEdit('ben'); }
     match /hr_pols/{id}   { allow read: if canReadMod('payroll'); allow write: if canEdit('payroll'); }
+
+    // تسجيل حضور وانصراف الموظف من موبايله (حساب بدور employee): إنشاء فقط، لا تعديل. الوقت من السيرفر.
+    match /hr_chk/{id} {
+      allow create: if active() && profile().role == 'employee'
+        && profile().get('empId', '') != ''
+        && request.resource.data.keys().hasOnly(['uid','empId','type','at','lat','lng','acc','ct','dev'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.empId == profile().empId
+        && request.resource.data.type in ['in','out']
+        && request.resource.data.at == request.time
+        && request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.acc is number
+        && request.resource.data.ct is number
+        && request.resource.data.dev is string && request.resource.data.dev.size() <= 120;
+      allow read: if active() && (resource.data.uid == request.auth.uid || canReadMod('att'));
+      allow update: if false;
+      allow delete: if canEdit('att');
+    }
   }
 }
 
