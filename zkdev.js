@@ -2,7 +2,7 @@
 (function(){
 const E=s=>esc(s);
 const Z=window._zk=window._zk||{msg:'',busy:false};
-const cfg=()=>{D.cfg=D.cfg||{};D.cfg.zk=D.cfg.zk||{bridge:'http://127.0.0.1:8088',devices:[]};if(!Array.isArray(D.cfg.zk.devices))D.cfg.zk.devices=[];return D.cfg.zk};
+const cfg=()=>{D.cfg=D.cfg||{};D.cfg.zk=D.cfg.zk||{bridge:'http://127.0.0.1:8088',token:'',devices:[]};if(!Array.isArray(D.cfg.zk.devices))D.cfg.zk.devices=[];return D.cfg.zk};
 const BR=()=>String(cfg().bridge||'http://127.0.0.1:8088').replace(/\/+$/,'');
 const p2=n=>String(n).padStart(2,'0');
 
@@ -19,14 +19,15 @@ window.tplAttOnly=()=>{const H=['رقم البصمة','الاسم','التاري
 /* ===== الجسر ===== */
 function call(path,body,ms){return new Promise(res=>{
  const c=new AbortController(),t=setTimeout(()=>{c.abort()},ms||6000);
- fetch(BR()+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:c.signal})
-  .then(r=>r.json().then(j=>{clearTimeout(t);res(Object.assign({ok:r.ok},j))}).catch(()=>{clearTimeout(t);res({ok:false,error:'رد غير مفهوم من الجسر'})}))
+ fetch(BR()+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Pairing':String(cfg().token||'')},body:body?JSON.stringify(body):undefined,signal:c.signal})
+  .then(r=>r.json().then(j=>{clearTimeout(t);res(Object.assign({ok:r.ok,status:r.status},j))}).catch(()=>{clearTimeout(t);res({ok:false,status:r.status,error:r.status===401?'كود الربط غلط أو ناقص':'رد غير مفهوم من الجسر'})}))
   .catch(e=>{clearTimeout(t);res({ok:false,error:e&&e.name==='AbortError'?'انتهت مدة الانتظار':(e&&e.message)||'تعذر الوصول للجسر'})})})}
 window.zkBridge=async function(){Z.busy=true;Z.msg='جارٍ اختبار الجسر...';draw();
  const r=await call('/status');Z.busy=false;
- Z.msg=r.ok?('✅ الجسر شغال'+(r.name?' · '+r.name:'')+(r.version?' · إصدار '+r.version:'')):'❌ الجسر مش شغال على '+BR()+' — شغّله على كمبيوتر في نفس شبكة الجهاز (الخطوات تحت)';
+ Z.msg=r.ok?('✅ الجسر شغال'+(r.version?' · إصدار '+r.version:'')+(r.demo?' · وضع تجريبي (بيانات وهمية)':'')):(r.status===401?'❌ كود الربط غلط أو ناقص. الكود بيظهر في شاشة الجسر أول ما تشغّله.':'❌ الجسر مش شغال على '+BR()+' — شغّله على كمبيوتر في نفس شبكة الجهاز (الخطوات تحت)');
  draw()};
 window.zkSetBridge=function(v){cfg().bridge=String(v||'').trim();save();draw()};
+window.zkSetToken=function(v){cfg().token=String(v||'').trim();save();draw()};
 window.zkTest=async function(id){const d=dev(id);if(!d)return;Z.busy=true;Z.msg='جارٍ اختبار الاتصال بـ '+d.name+'...';draw();
  const r=await call('/test',{ip:d.ip,port:+d.port||4370,key:String(d.key||0)});Z.busy=false;
  d.st={ok:!!r.ok,msg:r.ok?('متصل'+(r.model?' · '+r.model:'')+(r.serial?' · '+r.serial:'')):('تعذر الاتصال: '+(r.error||'')),at:new Date().toLocaleString('ar-EG')};
@@ -63,9 +64,10 @@ function ui(){
  <div class="al"><b>قبل ما تبدأ:</b> المتصفح لوحده ما يقدرش يفتح اتصال مباشر مع الجهاز (بروتوكول ZKTeco على بورت 4370). عشان أزرار «اختبار الاتصال» و«تحميل السجلات» تشتغل، لازم يكون شغّال <b>جسر صغير</b> على كمبيوتر في نفس شبكة الجهاز (خطواته تحت). لو مش عندك جسر، الطريق الشغال دلوقتي هو تاب <b>«ملف جهاز البصمة»</b>: تطلّع الملف من الفلاشة أو من ZKTime وترفعه.</div>
  <div class="box" style="box-shadow:none;background:var(--bg)">
   <label style="max-width:100%">عنوان الجسر<input value="${E(c.bridge||'')}" onchange="zkSetBridge(this.value)" style="max-width:420px;direction:ltr"></label>
+  <label style="max-width:100%;margin-top:8px">كود الربط (بيظهر في شاشة الجسر)<input value="${E(c.token||'')}" onchange="zkSetToken(this.value)" style="max-width:420px;direction:ltr" autocomplete="off" spellcheck="false"></label>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" onclick="zkBridge()" ${Z.busy?'disabled':''}>اختبار الجسر</button><button class="btn g" onclick="tplAttOnly()">⬇ قالب حضور فاضي</button><button class="btn g" onclick="tplPay()">⬇ قالب مرتبات فاضي</button></div>
   ${Z.msg?`<p style="margin:8px 0 0;font-weight:700">${E(Z.msg)}</p>`:''}
-  <p class="mut" style="margin-bottom:0">خطوات تشغيل الجسر: على أي كمبيوتر في نفس شبكة الجهاز شغّل ملف <b>bridge/zk-bridge.py</b> (المتوفر في مستودع البرنامج) بعد تثبيت Python و<b>pyzk</b>، وبعدين اضغط «اختبار الجسر». الجسر بيفضل شغال على البورت 8088، والبرنامج بيتكلم معاه من هنا.</p>
+  <p class="mut" style="margin-bottom:0">خطوات تشغيل الجسر: على أي كمبيوتر في نفس شبكة الجهاز شغّل ملف <b>bridge/zk-bridge.py</b> (المتوفر في مستودع البرنامج) بعد تثبيت Python و<b>pyzk</b>. الجسر بيسمع على <b>127.0.0.1 فقط</b> وبيطبع <b>كود الربط</b> أول ما يشتغل — اكتب الكود فوق، وبعدين اضغط «اختبار الجسر». البرنامج بس (أصل GitHub Pages) هو اللي مسموح له يكلم الجسر.</p>
  </div>`;
  h+=`<div class="top"><h3 style="margin:0">أجهزة البصمة (${L.length})</h3><button class="btn s" onclick="zkAdd()">+ جهاز جديد</button></div>`;
  h+=`<div class="tw"><table><tr><th>الجهاز</th><th>العنوان</th><th>المكان</th><th>آخر حالة</th><th class="noprint">إجراءات</th></tr>`;
