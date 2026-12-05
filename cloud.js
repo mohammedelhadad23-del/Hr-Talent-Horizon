@@ -1,13 +1,13 @@
 /* طبقة السحابة: Firebase Auth + Firestore (مزامنة لحظية) + الصلاحيات */
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins'];
 const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol'];
 const MODS=[['dash','لوحة التحكم'],['emp','شؤون العاملين'],['rec','التوظيف'],['att','الحضور والانصراف'],['payroll','المرتبات'],['lv','الإجازات'],['perf','تقييم الأداء'],['trn','التدريب'],['dept','الهيكل التنظيمي'],['ben','التأمينات والمزايا'],['leg','الشؤون القانونية']];
 const MODOF={dash:'dash',emp:'emp',efile:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv'};
-const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص'};
+const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص',employee:'موظف (تسجيل حضور ذاتي فقط)'};
 const all=v=>Object.fromEntries(MODS.map(m=>[m[0],v]));
 const PRE={hr:all('full'),viewer:all('view'),
  accountant:{...all('view'),payroll:'full',ben:'edit'},
@@ -66,7 +66,7 @@ async function onUser(u){ov('<div class="lg"><p style="text-align:center">جار
  try{const ps=await getDoc(doc(db,'users',u.uid));
   if(!ps.exists()){const mi=await getDoc(doc(db,'meta','init'));if(!mi.exists()){showBootstrap(u);return}showBlocked('حسابك لسه ما اتفعّلش. كلّم مدير النظام.');return}
   const p=ps.data();if(p.active===false){showBlocked('تم إيقاف حسابك. كلّم مدير النظام.');return}
-  ME={uid:u.uid,email:u.email,...p};startSync()}
+  ME={uid:u.uid,email:u.email,...p};if(p.role==='employee'){teardown();showSelf();return}startSync()}
  catch(e){showBlocked('تعذر الاتصال بقاعدة البيانات: '+(e.message||e))}}
 window.fbLogout=()=>signOut(auth);
 
@@ -157,14 +157,14 @@ function usersBox(){const f=window._uf;
   return`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${ROLEN[u.role]||u.role}</td><td>${u.role==='admin'?'كل الأقسام':`كامل ${fu} · تعديل ${ed} · عرض ${vw}`}</td><td><span class="tag ${u.active===false?'b':''}">${u.active===false?'موقوف':'نشط'}</span></td><td class="noprint"><button class="btn s g" onclick="uEdit('${u.uid}')">الصلاحيات</button>${u.uid!==ME.uid?`<button class="btn s g" onclick="uToggle('${u.uid}')">${u.active===false?'تفعيل':'إيقاف'}</button>`:''}<button class="btn s g" onclick="uReset('${esc(u.email)}')">رابط كلمة المرور</button></td></tr>`}).join('');
  return(f?uForm(f):'')+`<div class="box"><div class="top"><h3>المستخدمون</h3><button class="btn noprint" onclick="uNew()">+ مستخدم جديد</button></div><div class="tw"><table><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>الصلاحيات</th><th>الحالة</th><th></th></tr>${rows||'<tr><td colspan="6" class="mut">لا يوجد مستخدمون.</td></tr>'}</table></div><p class="mut">«إيقاف» بيمنع المستخدم من الدخول وقراءة البيانات. «رابط كلمة المرور» بيبعت له إيميل لتغيير كلمة المرور.</p></div>`}
 function uForm(f){const u=f.mode==='edit'?USERS.find(x=>x.uid===f.uid):{name:'',email:'',role:'hr',perms:PRE.hr},role=u.role,pm=permsOf(role,u.perms),self=f.mode==='edit'&&f.uid===ME.uid;
- return`<div class="box noprint" id="uf"><h3>${f.mode==='edit'?'صلاحيات: '+esc(u.name):'مستخدم جديد'}</h3><form id="ufm"><label>الاسم<input name="name" value="${esc(u.name)}" required></label><label>البريد الإلكتروني<input name="email" type="email" value="${esc(u.email)}" ${f.mode==='edit'?'readonly':'required'}></label>${f.mode==='new'?'<label>كلمة مرور مبدئية (٦ حروف على الأقل)<input name="pw" type="text" minlength="6" required></label>':''}<label>الدور<select name="role" onchange="uPre(this.value)" ${self?'disabled':''}>${Object.keys(ROLEN).map(r=>`<option value="${r}" ${r===role?'selected':''}>${ROLEN[r]}</option>`).join('')}</select></label><div style="flex-basis:100%"><b>الصلاحية لكل قسم</b><div class="pg">${MODS.map(([k,l])=>`<label>${l}<select name="p_${k}">${[['none','لا يظهر'],['view','عرض فقط'],['edit','إضافة وتعديل'],['full','كامل (مع الحذف)']].map(([v,t])=>`<option value="${v}" ${(role==='admin'?'full':pm[k]||'none')===v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('')}</div></div><button class="btn">حفظ</button> <button type="button" class="btn g" onclick="_uf=null;render()">إلغاء</button></form><p class="lm" id="umsg"></p></div>`}
+ return`<div class="box noprint" id="uf"><h3>${f.mode==='edit'?'صلاحيات: '+esc(u.name):'مستخدم جديد'}</h3><form id="ufm"><label>الاسم<input name="name" value="${esc(u.name)}" required></label><label>البريد الإلكتروني<input name="email" type="email" value="${esc(u.email)}" ${f.mode==='edit'?'readonly':'required'}></label>${f.mode==='new'?'<label>كلمة مرور مبدئية (٦ حروف على الأقل)<input name="pw" type="text" minlength="6" required></label>':''}<label>ربط بموظف (لحساب «موظف» فقط)<select name="empId"><option value="">-</option>${(APPX().D().emp||[]).map(e=>`<option value="${esc(e.id)}" ${u.empId===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label><label>الدور<select name="role" onchange="uPre(this.value)" ${self?'disabled':''}>${Object.keys(ROLEN).map(r=>`<option value="${r}" ${r===role?'selected':''}>${ROLEN[r]}</option>`).join('')}</select></label><div style="flex-basis:100%"><b>الصلاحية لكل قسم</b><div class="pg">${MODS.map(([k,l])=>`<label>${l}<select name="p_${k}">${[['none','لا يظهر'],['view','عرض فقط'],['edit','إضافة وتعديل'],['full','كامل (مع الحذف)']].map(([v,t])=>`<option value="${v}" ${(role==='admin'?'full':pm[k]||'none')===v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('')}</div></div><button class="btn">حفظ</button> <button type="button" class="btn g" onclick="_uf=null;render()">إلغاء</button></form><p class="lm" id="umsg"></p></div>`}
 window.uPre=r=>{const p=r==='admin'?all('full'):(PRE[r]||null);if(!p)return;MODS.forEach(([k])=>{const s=document.querySelector(`[name=p_${k}]`);if(s)s.value=p[k]})};
 window.uNew=()=>{window._uf={mode:'new'};render();bindU()};window.uEdit=id=>{window._uf={mode:'edit',uid:id};render();bindU()};
 function bindU(){const f=$('#ufm');if(!f)return;f.onsubmit=async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(f)),uf=window._uf,msg=$('#umsg');
- let role=fd.role||'admin';const perms={};MODS.forEach(([k])=>perms[k]=fd['p_'+k]||'none');
+ let role=fd.role||'admin';const perms={};MODS.forEach(([k])=>perms[k]=role==='employee'?'none':(fd['p_'+k]||'none'));const empId=role==='employee'?(fd.empId||''):'';if(role==='employee'&&!empId){msg.textContent='اختار الموظف المرتبط بالحساب';return}
  try{if(uf.mode==='new'){msg.textContent='جارٍ إنشاء الحساب...';sec=sec||initializeApp(FIREBASE_CONFIG,'secondary');const a2=getAuth(sec),cr=await createUserWithEmailAndPassword(a2,fd.email.trim(),fd.pw);await signOut(a2);
-   await setDoc(doc(db,'users',cr.user.uid),{email:fd.email.trim(),name:fd.name.trim(),role,active:true,...flags(role,perms),perms:role==='admin'?{}:perms,created:serverTimestamp()});alert('تم إنشاء الحساب. اطلب منه يدخل بالبريد وكلمة المرور المبدئية.')}
-  else{const u=USERS.find(x=>x.uid===uf.uid);if(uf.uid===ME.uid)role='admin';await updateDoc(doc(db,'users',uf.uid),{name:fd.name.trim(),role,...flags(role,perms),perms:role==='admin'?{}:perms})}
+   await setDoc(doc(db,'users',cr.user.uid),{email:fd.email.trim(),name:fd.name.trim(),role,empId,active:true,...flags(role,perms),perms:role==='admin'?{}:perms,created:serverTimestamp()});alert('تم إنشاء الحساب. اطلب منه يدخل بالبريد وكلمة المرور المبدئية.')}
+  else{const u=USERS.find(x=>x.uid===uf.uid);if(uf.uid===ME.uid)role='admin';await updateDoc(doc(db,'users',uf.uid),{name:fd.name.trim(),role,empId,...flags(role,perms),perms:role==='admin'?{}:perms})}
   window._uf=null;render()}catch(er){msg.textContent=authErr(er)}}}
 window.uToggle=async id=>{const u=USERS.find(x=>x.uid===id);if(!confirm(u.active===false?'تفعيل الحساب؟':'إيقاف الحساب؟'))return;await updateDoc(doc(db,'users',id),{active:u.active===false})};
 window.uReset=async m=>{try{await sendPasswordResetEmail(auth,m);alert('تم إرسال رابط تغيير كلمة المرور إلى '+m)}catch(e){alert(authErr(e))}};
@@ -172,3 +172,26 @@ function dataBox(){return`<div class="box"><h3>البيانات والنسخ ا�
 window.bkExport=()=>{const D=APPX().D(),o={};KEYS.concat(SKEYS).forEach(k=>o[k]=D[k]);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='hr-backup-'+today+'.json';document.body.appendChild(a);a.click();a.remove()};
 window.bkImport=inp=>{const f=inp.files[0];if(!f)return;if(!confirm('سيتم استبدال كل بيانات السحابة بمحتوى النسخة. متابعة؟')){inp.value='';return}const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result),D=APPX().D();KEYS.concat(SKEYS).forEach(k=>{if(o[k]!==undefined)D[k]=o[k]});ensureDefaults(D);push();alert('تم الاسترجاع وجارٍ المزامنة');render()}catch(e){alert('ملف غير صالح')}};r.readAsText(f)};
 window.bkLocal=()=>{if(!confirm('سيتم استبدال كل بيانات السحابة ببيانات هذا الجهاز. متابعة؟'))return;const L=localD(),D=APPX().D();KEYS.concat(SKEYS).forEach(k=>{D[k]=L[k]});ensureDefaults(D);push();alert('جارٍ رفع البيانات');render()};
+
+/* ---------- تسجيل حضور وانصراف ذاتي (حساب «موظف») ---------- */
+window.fbChk={
+ load:async(f,t)=>{const a=new Date(Date.parse(f+'T00:00:00Z')-4*36e5),b=new Date(Date.parse(t+'T00:00:00Z')+28*36e5);
+  const s=await getDocs(query(collection(db,'hr_chk'),where('at','>=',a),where('at','<',b)));uR(s);return s.docs.map(d=>{const v=d.data();return{id:d.id,uid:v.uid,empId:v.empId,type:v.type,lat:v.lat,lng:v.lng,acc:v.acc,ct:v.ct,ms:v.at&&v.at.toMillis?v.at.toMillis():0}}).filter(r=>r.ms)},
+ del:async id=>{await deleteDoc(doc(db,'hr_chk',id))}};
+function tm(ms){return new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'}).format(new Date(ms))}
+async function showSelf(msg){
+ let list=[];try{const s=await getDocs(query(collection(db,'hr_chk'),where('uid','==',ME.uid)));list=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.at&&x.at.toMillis).sort((a,b)=>b.at.toMillis()-a.at.toMillis()).slice(0,8)}catch(e){console.warn(e)}
+ const lastT=list[0]?list[0].type:null;
+ ov(`<div class="lg"><h2>${esc(ME.name||ME.email)}</h2><p class="lm" style="text-align:center">تسجيل حضور وانصراف مع تحديد الموقع</p><div style="display:flex;gap:10px"><button class="btn" id="ci" style="flex:1;padding:18px;background:#16a34a">🟢 تسجيل دخول</button><button class="btn" id="co" style="flex:1;padding:18px;background:#dc2626">🔴 تسجيل خروج</button></div><p class="lm" id="cmsg" style="text-align:center;min-height:40px">${msg||(lastT?'آخر تسجيل: '+(lastT==='in'?'دخول':'خروج')+' '+tm(list[0].at.toMillis()):'لم تسجّل اليوم بعد')}</p><div style="max-height:200px;overflow:auto;font-size:13px">${list.map(x=>`<div style="padding:5px 0;border-top:1px solid var(--line)">${x.type==='in'?'🟢 دخول':'🔴 خروج'} · ${tm(x.at.toMillis())} · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${x.lat},${x.lng}">📍</a></div>`).join('')}</div><p class="lm">لازم تسمح للمتصفح بالوصول للموقع، ويفضل تفتح GPS بدقة عالية. الوقت بيتسجل من السيرفر.</p><button class="btn g" id="lo">تسجيل الخروج من البرنامج</button></div>`);
+ $('#lo').onclick=()=>signOut(auth);
+ const go=type=>async()=>{const m=$('#cmsg'),bi=$('#ci'),bo=$('#co');
+  if(!navigator.onLine){m.textContent='مفيش اتصال بالإنترنت. اتصل وجرّب تاني.';return}
+  if(!navigator.geolocation){m.textContent='المتصفح ده مش بيدعم تحديد الموقع.';return}
+  bi.disabled=bo.disabled=true;m.textContent='جارٍ تحديد موقعك...';
+  navigator.geolocation.getCurrentPosition(async g=>{
+   try{m.textContent='جارٍ التسجيل...';const ref=doc(collection(db,'hr_chk'));
+    await Promise.race([setDoc(ref,{uid:ME.uid,empId:ME.empId||'',type,at:serverTimestamp(),lat:g.coords.latitude,lng:g.coords.longitude,acc:Math.round(g.coords.accuracy||0),ct:Date.now(),dev:(navigator.userAgent||'').slice(0,120)}),new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),20000))]);
+    showSelf('✅ تم تسجيل '+(type==='in'?'الدخول':'الخروج')+' (دقة الموقع ~'+Math.round(g.coords.accuracy||0)+' م)')}
+   catch(e){bi.disabled=bo.disabled=false;m.textContent=e&&e.code==='permission-denied'?'مش مسموح لك بالتسجيل. اتأكد إن حسابك مربوط بموظف، أو إن قواعد Firestore اتحدّثت.':e&&e.code==='timeout'?'التأكيد اتأخر. افتح القائمة تحت وتأكد لو التسجيل ظهر قبل ما تعيد.':'تعذر التسجيل: '+(e.message||e)}},
+   err=>{bi.disabled=bo.disabled=false;m.textContent=err.code===1?'الموقع مرفوض. فعّل إذن الموقع للمتصفح من الإعدادات وجرّب تاني.':'تعذر تحديد الموقع. اتأكد إن GPS شغال.'},{enableHighAccuracy:true,timeout:25000,maximumAge:0})};
+ $('#ci').onclick=go('in');$('#co').onclick=go('out')}
