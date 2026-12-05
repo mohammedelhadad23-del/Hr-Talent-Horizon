@@ -24,3 +24,10 @@ Then paste `/tmp/firestore.rules.final` into Firebase Console > Firestore > Rule
 
 - Only the owner email can create the first admin and the `meta/init` marker.
 - Reading a module collection (`hr_emp`, `hr_rec`, ...) needs a permission on that module (admins always).
+
+## v2.4.0: تسجيل الحضور من الموبايل (`hr_chk`)
+
+بعد نشر القواعد لازم تضيف الكتلة `match /hr_chk/{id} { ... }` الموجودة في `firestore.rules` (قبل القوس الأخير). لا تنشر الملف كما هو، استخدم نفس خطوات استبدال البريد.
+- الموظف (دور `employee` ومربوط بـ `empId`) يقدر **ينشئ** تسجيل لنفسه فقط، والوقت لازم يساوي وقت السيرفر، ولا يقدر يعدّل أو يحذف أو يقرأ تسجيلات غيره أو أي بيانات HR.
+- القراءة لصاحب التسجيل أو لمن له صلاحية الحضور، والحذف لمن له تعديل الحضور.
+- تم تصحيح `canEdit` ليقبل `edit` أو `full`.
