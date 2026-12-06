@@ -6,7 +6,7 @@ import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,co
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins'];
 const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','dec','decLH'];
 const MODS=[['dash','لوحة التحكم'],['emp','شؤون العاملين'],['rec','التوظيف'],['att','الحضور والانصراف'],['payroll','المرتبات'],['lv','الإجازات'],['perf','تقييم الأداء'],['trn','التدريب'],['dept','الهيكل التنظيمي'],['ben','التأمينات والمزايا'],['leg','الشؤون القانونية']];
-const MODOF={dash:'dash',emp:'emp',efile:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv',memo:'leg'};
+const MODOF={dash:'dash',emp:'emp',efile:'emp',empadd:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv',memo:'leg'};
 const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص',employee:'موظف (تسجيل حضور ذاتي فقط)'};
 const all=v=>Object.fromEntries(MODS.map(m=>[m[0],v]));
 const PRE={hr:all('full'),viewer:all('view'),
