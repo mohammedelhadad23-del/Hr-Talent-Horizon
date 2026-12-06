@@ -5,6 +5,10 @@ const Z=window._zk=window._zk||{msg:'',busy:false};
 const cfg=()=>{D.cfg=D.cfg||{};D.cfg.zk=D.cfg.zk||{bridge:'http://127.0.0.1:8088',token:'',devices:[]};if(!Array.isArray(D.cfg.zk.devices))D.cfg.zk.devices=[];return D.cfg.zk};
 const BR=()=>String(cfg().bridge||'http://127.0.0.1:8088').replace(/\/+$/,'');
 const p2=n=>String(n).padStart(2,'0');
+/* الأجهزة اللي بتتسجل تلقائيًا أول مرة (البصمة الأولى والتانية) */
+const DEFD=[{name:'الجهاز الأول',ip:'192.168.1.194'},{name:'الجهاز الثاني',ip:'192.168.1.193'}];
+function seed(){const z=cfg();if(z.seeded)return false;z.seeded=true;
+ DEFD.forEach(d=>{if(!z.devices.some(x=>String(x.ip||'').trim()===d.ip))z.devices.push({id:uid(),name:d.name,ip:d.ip,port:4370,key:0,place:''})});return true}
 
 /* ===== قوالب فاضية للرفع ===== */
 const dl=async(name,aoa,sheets)=>{if(typeof XLSX==='undefined'){alert('مكتبة Excel مش محمّلة، اتأكد من الإنترنت');return}
@@ -47,6 +51,21 @@ window.zkUsers=async function(id){const d=dev(id);if(!d)return;Z.busy=true;Z.msg
   if(e&&!String(e.fp||'').trim()){e.fp=pin;set++}else if(!e&&nm)miss.push(nm+' ('+pin+')')});
  if(set)save();Z.msg='تم: '+set+' موظف اتسجل له رقم بصمة'+(miss.length?' · مش لاقي موظف لـ '+miss.slice(0,6).join('، '):'');draw()};
 
+/* ===== ملف التشغيل لويندوز ===== */
+window.zkLauncher=async function(){
+ Z.msg='جارٍ تجهيز ملف التشغيل...';draw();
+ try{
+  const r=await fetch('./bridge/start-bridge.bat',{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  /* ويندوز محتاج نهايات سطور CRLF، والملف في المستودع مخزّن LF */
+  const txt=(await r.text()).replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n/g,'\r\n');
+  const u=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));
+  const a=document.createElement('a');a.href=u;a.download='تشغيل-الجسر.bat';document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},4000);
+  Z.msg='✅ نزّل ملف «تشغيل-الجسر.bat». انقله لكمبيوتر المكتب (اللي في نفس شبكة الأجهزة) وشغّله بدبل كليك.';
+ }catch(e){Z.msg='❌ تعذر تنزيل ملف التشغيل ('+((e&&e.message)||'')+'). حمّله من صفحة المستودع: bridge/start-bridge.bat'}
+ draw()};
+
 /* ===== الأجهزة ===== */
 const dev=id=>(cfg().devices||[]).find(x=>x.id===id);
 const F=[['name','اسم الجهاز'],['ip','عنوان IP'],['port','البورت','num'],['key','مفتاح الاتصال (Comm Key)','num'],['place','المكان']];
@@ -61,13 +80,13 @@ function ui(){
  const c=cfg(),L=c.devices;
  let h=`<h3>🔗 ربط جهاز البصمة بالبرنامج</h3>
  <p class="mut">هنا بتسجّل أجهزة البصمة اللي عندك، وتختبر الاتصال، وتحمّل السجلات أو أرقام البصمة مباشرة.</p>
- <div class="al"><b>قبل ما تبدأ:</b> المتصفح لوحده ما يقدرش يفتح اتصال مباشر مع الجهاز (بروتوكول ZKTeco على بورت 4370). عشان أزرار «اختبار الاتصال» و«تحميل السجلات» تشتغل، لازم يكون شغّال <b>جسر صغير</b> على كمبيوتر في نفس شبكة الجهاز (خطواته تحت). لو مش عندك جسر، الطريق الشغال دلوقتي هو تاب <b>«ملف جهاز البصمة»</b>: تطلّع الملف من الفلاشة أو من ZKTime وترفعه.</div>
+ <div class="al"><b>قبل ما تبدأ:</b> المتصفح لوحده ما يقدرش يفتح اتصال مباشر مع الجهاز (بروتوكول ZKTeco على بورت 4370). عشان أزرار «اختبار الاتصال» و«تحميل السجلات» تشتغل، لازم يكون شغّال <b>جسر صغير</b> على كمبيوتر في نفس شبكة الجهاز (خطواته تحت). لو مش عندك جسر، الطريق الشغال دلوقتي هو تاب <b>«ملف جهاز البصمة»</b>: تطلّع الملف من الفلاشة أو من ZKTime وترفعه.<br><b>مهم:</b> الكمبيوتر اللي عليه الجسر لازم يكون <b>على نفس شبكة الأجهزة</b> (<b dir="ltr">192.168.1.194</b> و<b dir="ltr">192.168.1.193</b>)، والمتصفح على أي جهاز تاني — حتى من بره الشبكة — مش هيقدر يوصل للعناوين دي، فالجسر لازم يشتغل جوه الشبكة.</div>
  <div class="box" style="box-shadow:none;background:var(--bg)">
   <label style="max-width:100%">عنوان الجسر<input value="${E(c.bridge||'')}" onchange="zkSetBridge(this.value)" style="max-width:420px;direction:ltr"></label>
   <label style="max-width:100%;margin-top:8px">كود الربط (بيظهر في شاشة الجسر)<input value="${E(c.token||'')}" onchange="zkSetToken(this.value)" style="max-width:420px;direction:ltr" autocomplete="off" spellcheck="false"></label>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" onclick="zkBridge()" ${Z.busy?'disabled':''}>اختبار الجسر</button><button class="btn g" onclick="tplAttOnly()">⬇ قالب حضور فاضي</button><button class="btn g" onclick="tplPay()">⬇ قالب مرتبات فاضي</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" onclick="zkBridge()" ${Z.busy?'disabled':''}>اختبار الجسر</button><button class="btn g" onclick="zkLauncher()">⬇ ملف التشغيل (ويندوز)</button><button class="btn g" onclick="tplAttOnly()">⬇ قالب حضور فاضي</button><button class="btn g" onclick="tplPay()">⬇ قالب مرتبات فاضي</button></div>
   ${Z.msg?`<p style="margin:8px 0 0;font-weight:700">${E(Z.msg)}</p>`:''}
-  <p class="mut" style="margin-bottom:0">خطوات تشغيل الجسر: على أي كمبيوتر في نفس شبكة الجهاز شغّل ملف <b>bridge/zk-bridge.py</b> (المتوفر في مستودع البرنامج) بعد تثبيت Python و<b>pyzk</b>. الجسر بيسمع على <b>127.0.0.1 فقط</b> وبيطبع <b>كود الربط</b> أول ما يشتغل — اكتب الكود فوق، وبعدين اضغط «اختبار الجسر». البرنامج بس (أصل GitHub Pages) هو اللي مسموح له يكلم الجسر.</p>
+  <p class="mut" style="margin-bottom:0"><b>طريقة التشغيل (مرة واحدة):</b> <b>1)</b> اضغط «⬇ ملف التشغيل (ويندوز)» فوق — هينزل ملف اسمه <b>تشغيل-الجسر.bat</b>. <b>2)</b> انقله على كمبيوتر المكتب اللي في نفس شبكة الأجهزة وشغّله بدبل كليك. الملف لوحده بيثبّت Python لو مش موجود، ويثبّت مكتبة pyzk، وينزّل الجسر، ويشغّله — من غير أي أوامر تتكتب. <b>3)</b> أول ما يشتغل هتلاقي في شاشته سطر <b>كود الربط</b> — انسخه وحطه فوق في خانة «كود الربط» واضغط «اختبار الجسر». سيب شاشة الجسر مفتوحة وقت التحميل. الجسر بيسمع على <b>127.0.0.1 فقط</b> (الكمبيوتر نفسه)، والبرنامج بس هو اللي مسموح له يكلمه.</p>
  </div>`;
  h+=`<div class="top"><h3 style="margin:0">أجهزة البصمة (${L.length})</h3><button class="btn s" onclick="zkAdd()">+ جهاز جديد</button></div>`;
  h+=`<div class="tw"><table><tr><th>الجهاز</th><th>العنوان</th><th>المكان</th><th>آخر حالة</th><th class="noprint">إجراءات</th></tr>`;
@@ -83,7 +102,7 @@ attExtra=function(){
  oa();
  const bar=$('#main').querySelector('h2');
  if(bar&&bar.nextElementSibling)bar.nextElementSibling.insertAdjacentHTML('beforeend',` <button class="btn ${window._at==='zk'?'':'g'}" onclick="_at='zk';render()">ربط جهاز البصمة</button>`);
- if(window._at==='zk'){$('#main').insertAdjacentHTML('beforeend','<div class="box" id="zkbox"></div>');draw()}};
+ if(window._at==='zk'){$('#main').insertAdjacentHTML('beforeend','<div class="box" id="zkbox"></div>');if(seed())save();draw()}};
 
 /* ===== قالب المرتبات في صفحة المرتبات ===== */
 const op=window.payroll;
@@ -91,4 +110,7 @@ if(op&&!op._zk){const w=function(){const r=op.apply(this,arguments);
  const m=document.getElementById('main');
  if(m&&!document.getElementById('paytpl'))m.insertAdjacentHTML('afterbegin',`<div class="box noprint" id="paytpl"><div class="top"><h3>قالب المرتبات الفاضي</h3><span><button class="btn s g" onclick="tplPay()">⬇ تنزيل القالب</button> <label class="btn s" style="flex-direction:row;cursor:pointer;display:inline-flex">⬆ رفع القالب المتملي<input type="file" hidden accept=".xlsx,.xls" onchange="tplUp(this)"></label></span></div><p class="mut" style="margin-bottom:0">نزّل القالب، املأ الأساسي والبدلات والحافز والتأميني والسلف لكل موظف (الموظف بيتحدد برقم البصمة أو الاسم)، وارفع الملف. الأعمدة الفاضية بتفضل زي ما هي.</p></div>`);
  return r};w._zk=1;window.payroll=w}
+
+/* تسجيل الأجهزة المعروفة تلقائيًا أول مرة (من غير ما يكتب حاجة) */
+try{setTimeout(function(){try{if(window.APP&&window.APP.D()&&seed())save()}catch(e){}},1500)}catch(e){}
 })();
