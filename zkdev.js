@@ -111,6 +111,6 @@ if(op&&!op._zk){const w=function(){const r=op.apply(this,arguments);
  if(m&&!document.getElementById('paytpl'))m.insertAdjacentHTML('afterbegin',`<div class="box noprint" id="paytpl"><div class="top"><h3>قالب المرتبات الفاضي</h3><span><button class="btn s g" onclick="tplPay()">⬇ تنزيل القالب</button> <label class="btn s" style="flex-direction:row;cursor:pointer;display:inline-flex">⬆ رفع القالب المتملي<input type="file" hidden accept=".xlsx,.xls" onchange="tplUp(this)"></label></span></div><p class="mut" style="margin-bottom:0">نزّل القالب، املأ الأساسي والبدلات والحافز والتأميني والسلف لكل موظف (الموظف بيتحدد برقم البصمة أو الاسم)، وارفع الملف. الأعمدة الفاضية بتفضل زي ما هي.</p></div>`);
  return r};w._zk=1;window.payroll=w}
 
-/* تسجيل الأجهزة المعروفة تلقائيًا أول مرة (من غير ما يكتب حاجة) */
-try{setTimeout(function(){try{if(window.APP&&window.APP.D()&&seed())save()}catch(e){}},1500)}catch(e){}
+/* ملاحظة: تسجيل الأجهزة بيحصل أول ما يفتح تاب «ربط جهاز البصمة» (في attExtra فوق)،
+   مش عند تحميل الصفحة — عشان ما نكتبش الإعدادات قبل ما بيانات المستخدم توصل من السحابة. */
 })();
