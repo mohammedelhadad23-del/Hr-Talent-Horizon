@@ -24,7 +24,7 @@ let app,auth,db,ME=null,SNAP={},USERS=[],unsubs=[],ready=false,seeding=false,inf
 const APPX=()=>window.APP;
 const byO=(a,b)=>(a._o??1e9)-(b._o??1e9)||String(a.id).localeCompare(String(b.id));
 const cj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
-const level=m=>ME&&ME.role==='admin'?'edit':((ME&&ME.perms&&ME.perms[m])||'none');
+const level=m=>ME&&ME.role==='admin'?'full':((ME&&ME.perms&&ME.perms[m])||'none');
 const defShifts=()=>[{id:'s1',name:'صباحي',start:'08:00',end:'17:00',grace:10,brk:60},{id:'s2',name:'مسائي',start:'16:00',end:'00:00',grace:10,brk:0},{id:'s3',name:'ليلي',start:'00:00',end:'08:00',grace:10,brk:0}];
 const defPol=()=>({id:'p1',name:'اللائحة الأساسية',div:30,otx:1.5,otBasis:'الأساسي',absx:1,udDeduct:true,udx:1,insPct:11,insMin:2700,insMax:16700,taxOn:true,exempt:20000,brk:[[40000,0],[55000,.1],[70000,.15],[200000,.2],[400000,.225],[1200000,.25],[1e12,.275]],freeMin:0,lateX:1,penCap:0,round:0});
 function emptyD(){const D={};KEYS.forEach(k=>D[k]=[]);D.dshift={};D.cfg={lateDed:true};D.pdef='';D.chair={title:'رئيس مجلس الإدارة',name:''};D.pyi={};return D}
@@ -102,7 +102,7 @@ function refreshSoon(){clearTimeout(rt);rt=setTimeout(()=>{if(!ready)return;cons
 function toast(on){let t=document.getElementById('fbtoast');if(!t){t=document.createElement('div');t.id='fbtoast';t.textContent='🔄 فيه تحديثات جديدة من مستخدم آخر — اضغط للتحديث';t.onclick=()=>{toast(false);nav();render()};document.body.appendChild(t)}t.style.display=on?'block':'none'}
 
 /* ---------- الحفظ (فرق التغييرات ثم كتابة) ---------- */
-function canEditCur(){const m=MODOF[cur];const lv=m?level(m):(ME&&ME.ed?'edit':'none');return lv==='edit'}
+function canEditCur(){const m=MODOF[cur];const lv=m?level(m):(ME&&ME.ed?'full':'none');return lv==='edit'||lv==='full'}
 function changes(){const D=APPX().D(),keys=new Set(),dels=new Set();let set=false;
  for(const k of KEYS){const seen=new Set();for(const r of D[k]){if(!r.id)r.id=uid();seen.add(r.id);if(SNAP[k][r.id]===undefined||cj(r)!==SNAP[k][r.id])keys.add(k)}
   Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id)){dels.add(k);keys.add(k)}})}
