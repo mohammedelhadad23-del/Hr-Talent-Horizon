@@ -1,4 +1,4 @@
-/* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
+;document.body.insertAdjacentHTML("beforeend",'<script src="import.js"><\/script><script src="hrimport.js"><\/script>');/* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
 const APP_VERSION='2.8.0',APP_DATE='2026-12-06';
 (function(){
 const E=s=>esc(s);
