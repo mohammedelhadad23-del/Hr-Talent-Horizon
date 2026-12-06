@@ -530,8 +530,11 @@ return sel+`<div class="tw"><table><tr><th>${esc(rt)} / المشروع</th>${col
 function orgMove(id,d){const n=D.dept.find(x=>x.id===id),sb=kidsOf(n.par||''),i=sb.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=sb.length)return;const a=D.dept.indexOf(sb[i]),b=D.dept.indexOf(sb[j]);[D.dept[a],D.dept[b]]=[D.dept[b],D.dept[a]];save();orgV()}
 function orgSeed(){const S=window.ORGSPEC;if(!S||!S.length){alert('ملف الاستيراد مش متحمّل — افتح الصفحة من جديد');return}
 if(D.dept.length&&!confirm('هيتم استبدال الهيكل الحالي بالهيكل المعتمد (بيانات الموظفين مش هتتأثر). متابعة؟'))return;
-const idOf={},nodes=[];S.forEach(function(x,i){idOf[x[0]]='dp'+(i+1)});
-S.forEach(function(x){nodes.push({id:idOf[x[0]],name:x[0],cap:0,mgr:'',title:'',par:idOf[x[1]]||'',axis:'رأسي',type:x[2]||'قسم'})});
+const norm=function(v){return String(v||'').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/[ىئ]/g,'ي').replace(/\s+/g,' ').trim()};
+const old={};(D.dept||[]).forEach(function(d){old[norm(d.name)]=d});
+const idOf={},nodes=[];
+S.forEach(function(x,i){const o=old[norm(x[0])];idOf[x[0]]=o?o.id:'dp'+(i+1)});
+S.forEach(function(x){const o=old[norm(x[0])]||{};nodes.push({id:idOf[x[0]],name:x[0],cap:o.cap||0,mgr:o.mgr||'',title:o.title||'',par:idOf[x[1]]||'',axis:'رأسي',type:x[2]||'قسم'})});
 /* المسؤول: أول موظف في نفس العقدة مسماه إداري */
 nodes.forEach(function(n){const cand=D.emp.filter(function(e){return e.dept===n.name&&e.title&&!/عامل|مساعد/.test(e.title)});if(cand.length){n.mgr=cand[0].name;n.title=cand[0].title||''}});
 D.dept=nodes;if(D.chair)D.chair.title='رئيس مجلس الإدارة';save();orgV()}
