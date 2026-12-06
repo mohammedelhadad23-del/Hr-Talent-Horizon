@@ -170,3 +170,33 @@ render=function(){if(cur==='rep'){if(window.guardRender&&guardRender())return;re
   var s=document.createElement('script');s.src=f;document.body.appendChild(s);
  });
 })();
+/* ===== v2.8.0: تبويب «⬆ استيراد وتنظيم» (الاستيراد من ملفات Excel) ===== */
+(function(){
+ if(typeof NAV==='undefined'||typeof M==='undefined')return;
+ try{ if(!M.imp)M.imp={t:'استيراد وتنظيم',cols:[]}; }catch(e){return}
+ try{ if(!NAV.some(function(x){return x[0]==='imp'}))NAV.splice(Math.max(0,NAV.length-1),0,['imp','⬆ استيراد وتنظيم']); }catch(e){}
+ function patchCV(){
+  var cv=window.canView;
+  if(typeof cv!=='function'||cv.__impp)return;
+  var w=function(k){return cv(k==='imp'?'emp':k)};
+  w.__impp=1;window.canView=w;
+ }
+ var _nav=window.nav;
+ if(typeof _nav==='function')window.nav=function(){patchCV();return _nav.apply(this,arguments)};
+ var _r=window.render;
+ if(typeof _r==='function')window.render=function(){
+  try{
+   if(typeof cur!=='undefined'&&cur==='imp'){
+    if(window.importV)return importV();
+    var m=document.querySelector('#main');
+    if(m)m.innerHTML='<div class="box"><h2>استيراد وتنظيم</h2><p class="mut">شاشة الاستيراد لسه بتتحمل. استنى لحظة وحدّث الصفحة لو ما ظهرتش.</p></div>';
+    return;
+   }
+  }catch(e){}
+  return _r.apply(this,arguments);
+ };
+ ['import.js','hrimport.js'].forEach(function(f){
+  if(document.querySelector('script[src="'+f+'"]'))return;
+  var s=document.createElement('script');s.src=f;document.body.appendChild(s);
+ });
+})();
