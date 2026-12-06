@@ -117,16 +117,16 @@ window.fbSave=()=>{if(!ME)return;const c=changes(),deny=[];
 function revert(){const D=APPX().D();KEYS.forEach(k=>{D[k]=Object.values(SNAP[k]).map(j=>JSON.parse(j)).sort(byO)});if(SNAP.__s)Object.assign(D,JSON.parse(SNAP.__s))}
 function fail(er){console.error(er);alert('تعذر الحفظ في السحابة'+(er&&er.code==='permission-denied'?': ليس لديك صلاحية كافية':'')+'. هيتم تحديث البيانات من السيرفر.');startSync()}
 function commit(b){inflight++;setStatus();b.commit().then(()=>{},fail).finally(()=>{inflight--;setStatus()})}
-async function ext(o){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v);else await ext(v)}}}
-function upFile(v){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH)});commit(b);uW(n);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
+async function ext(o,mod,rec){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){const rc=(typeof v.id==='string'&&v.id)?v.id:rec;if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v,mod,rc);else await ext(v,mod,rc)}}}
+function upFile(v,mod,rec){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH),mod:mod||'leg',rec:rec||''});commit(b);uW(n);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
 async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
  try{const D=APPX().D(),ops=[];
   for(const k of KEYS){const arr=D[k];let mx=-1;arr.forEach(r=>{if(!r.id)r.id=uid();if(typeof r._o==='number'&&r._o>mx)mx=r._o});arr.forEach(r=>{if(typeof r._o!=='number')r._o=++mx});
    const srt=[...arr].sort(byO);if(arr.some((r,i)=>r!==srt[i]))arr.forEach((r,i)=>r._o=i);
    const seen=new Set();
-   for(const r of arr){await ext(r);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
+   for(const r of arr){await ext(r,COLMOD[k],r.id);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
    Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id))ops.push({k,id,del:1})})}
-  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});await ext(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
+  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});await ext(st,'leg','settings');const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
   for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});commit(b);uW(ops.slice(i,i+400).filter(o=>!o.del).length);uD(ops.slice(i,i+400).filter(o=>o.del).length)}
   ops.forEach(o=>{if(o.k==='settings')SNAP.__s=o.js;else if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
  catch(e){fail(e)}
@@ -137,6 +137,8 @@ window.fbFile=async f=>{if(!f||!f.fid)return null;if(FC.has(f.fid))return FC.get
  const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));uR(s);const ps=s.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i);
  if(!ps.length||ps.length<ps[0].n){alert('الملف لسه بيتزامن، جرّب بعد لحظات');return null}
  const u=ps.map(p=>p.d).join('');FC.set(f.fid,u);return u};
+
+window.fbDelFile=async f=>{if(!f||!f.fid)return;try{const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));if(!s.size)return;const b=writeBatch(db);s.docs.forEach(d=>b.delete(d.ref));commit(b);FC.delete(f.fid)}catch(e){}};
 
 /* ---------- الصلاحيات في الواجهة ---------- */
 window.canView=k=>{if(!ME)return true;if(k==='dash')return ME.role==='admin'||!(ME.perms&&ME.perms.dash==='none');if(k==='settings')return ME.role==='admin';return level(MODOF[k]||k)!=='none'};
