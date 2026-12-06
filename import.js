@@ -1,6 +1,9 @@
-/* HR Talent Horizon v2.8.0 — استيراد بيانات الموظفين والمراتب (import.js)
+/* HR Talent Horizon v2.11.0 — استيراد بيانات الموظفين والمراتب (import.js)
    - يقرأ ملف الموظفين (بيانات_الموظفين) وملف مسير المرتبات ويعرض معاينة كاملة قبل أي حفظ.
-   - يطابق الموظف بالكود (كود البصمة = كود العامل) ثم بالاسم، ويحدّث الموجود بدل ما يكرره.
+   - مطابقة الأعمدة بأسامي العناوين بعد تطبيع العربي (أ/إ/آ = ا، ة = ه، ى = ي، التشكيل، المسافات، الشرطات)،
+     ومفيش أي مطابقة بالموضع: العمود اللي عنوانه مش مفهوم بيتحفظ في «بيانات إضافية» ومش بيزحّف باقي الأعمدة.
+   - يطابق الموظف بالكود (كود البصمة = كود العامل) ثم بالاسم، ويصلّح السجلات القديمة اللي اتسجلت غلط
+     بدل ما يكررها (سجل الاسم متخزن في خانة الكود أو البصمة = نفس الشخص).
    - يحوّل الأعمدة لحقول البرنامج، وأي عمود تاني بيتحفظ في «بيانات إضافية» جوه ملف الموظف.
    - يبني الهيكل التنظيمي من الإدارات والمسميات الفعلية (مش شجرة من عندنا).
    - المسير بيتحفظ كمسير الشهر في تبويب المرتبات.
@@ -12,58 +15,142 @@
 const p2=n=>String(n).padStart(2,'0');
 const S=s=>String(s==null?'':s);
 const txt=v=>S(v).replace(/_x000d_/gi,' ').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
-const nk=v=>txt(v).replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\w\u0600-\u06FF ]/g,' ').replace(/\s+/g,' ').trim();
-const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const s=S(v).replace(/[^\d.\-]/g,'');const n=parseFloat(s);return isFinite(n)?n:0};
+const arDig=s=>S(s).replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776));
+/* تطبيع العربي للمقارنة: يشيل التشكيل والتطويل، ويوحّد الهمزات والتاء المربوطة والياء، ويحوّل الأرقام العربية */
+function HN(v){
+ let s=S(v).replace(/_x000d_/gi,' ');
+ s=s.replace(/[\u0610-\u061A\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g,'');
+ s=arDig(s);
+ s=s.replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ئ/g,'ي').replace(/ؤ/g,'و');
+ s=s.replace(/[^\w\u0600-\u06FF]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
+ return s;
+}
+const nk=v=>HN(v);
+const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const s=arDig(S(v)).replace(/[^\d.\-]/g,'');const n=parseFloat(s);return isFinite(n)?n:0};
+/* تواريخ: Date، رقم إكسل (سيريال)، 2024-01-21، 21/1/2024، 2024/1/21، 20240121 */
 function dt(v){
  if(v==null||v==='')return '';
- if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+p2(v.getMonth()+1)+'-'+p2(v.getDate());
- const s=txt(v);
- let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m)return m[1]+'-'+m[2]+'-'+m[3];
- m=s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/); if(m)return m[3]+'-'+p2(m[2])+'-'+p2(m[1]);
+ if(v instanceof Date&&!isNaN(v)){
+  /* التواريخ الخالية من الوقت: نختار التفسير الأقرب لمنتصف الليل (توقيت الجهاز أو UTC) */
+  const lh=v.getHours()+v.getMinutes()/60, uh=v.getUTCHours()+v.getUTCMinutes()/60;
+  const nearL=Math.min(lh,24-lh), nearU=Math.min(uh,24-uh);
+  const y=nearL<=nearU?v.getFullYear():v.getUTCFullYear();
+  const mo=nearL<=nearU?v.getMonth():v.getUTCMonth();
+  const da=nearL<=nearU?v.getDate():v.getUTCDate();
+  return y+'-'+p2(mo+1)+'-'+p2(da);
+ }
+ if(typeof v==='number'&&isFinite(v)){
+  if(v>1000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);if(!isNaN(d))return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate())}
+  const s0=String(Math.round(v));
+  if(/^\d{8}$/.test(s0))return s0.slice(0,4)+'-'+s0.slice(4,6)+'-'+s0.slice(6,8);
+  return '';
+ }
+ const s=txt(arDig(v));
+ if(/^\d{4,6}$/.test(s)){const n0=+s;if(n0>1000&&n0<80000){const d=new Date(Date.UTC(1899,11,30)+n0*864e5);if(!isNaN(d))return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate())}}
+ let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if(m)return m[1]+'-'+p2(m[2])+'-'+p2(m[3]);
  m=s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/); if(m)return m[1]+'-'+p2(m[2])+'-'+p2(m[3]);
+ m=s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})/); if(m)return m[3]+'-'+p2(m[2])+'-'+p2(m[1]);
+ m=s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2})$/); if(m)return '20'+m[3]+'-'+p2(m[2])+'-'+p2(m[1]);
+ m=s.match(/^(\d{8})$/); if(m)return m[1].slice(0,4)+'-'+m[1].slice(4,6)+'-'+m[1].slice(6,8);
  return '';
 }
 const isTrue=v=>v===true||/^(true|1|نعم|yes|موجود)$/i.test(txt(v));
+const isNumCode=v=>{const s=txt(arDig(v));return /^\d{1,12}$/.test(s)};
+const looksName=v=>{const s=txt(v);return s!==''&&!/^\d+$/.test(s)&&/[\u0600-\u06FF]{2,}/.test(s)};
+const colLetter=j=>{let s='',n=j+1;while(n>0){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26)}return s};
 
 /* ================= الإدارات ================= */
+/* ================= الهيكل المعتمد من صاحب العمل (ديسمبر 2026) ================= */
+/* [الاسم, يتبع, النوع] — الترتيب هو ترتيب العرض في الشجرة */
+const ORGSPEC=[
+ ['رئيس مجلس الإدارة','','قطاع'],
+ ['المدير العام','رئيس مجلس الإدارة','إدارة'],
+ ['مدير المصنع','المدير العام','إدارة'],
+ ['مدير الانتاج','مدير المصنع','إدارة'],
+ ['النجارة','مدير الانتاج','قسم'],
+ ['الماكينات','مدير الانتاج','قسم'],
+ ['الدهانات','مدير الانتاج','قسم'],
+ ['التنجيد','مدير الانتاج','قسم'],
+ ['العمالة','مدير الانتاج','قسم'],
+ ['الجودة','مدير المصنع','قسم'],
+ ['المالية','المدير العام','إدارة'],
+ ['الحسابات','المالية','قسم'],
+ ['المخازن','المالية','قسم'],
+ ['الموارد البشرية','المدير العام','إدارة'],
+ ['الحركة','الموارد البشرية','قسم'],
+ ['البوفيه','الموارد البشرية','قسم'],
+ ['المشتريات','المدير العام','قسم'],
+ ['التركيبات','المدير العام','قسم'],
+ ['المكتب الفني','المدير العام','قسم'],
+ ['المبيعات','المدير العام','قسم'],
+ ['التصميمات','رئيس مجلس الإدارة','إدارة'],
+ ['الإدارة الهندسية','رئيس مجلس الإدارة','إدارة'],
+ ['الديزاين','رئيس مجلس الإدارة','قسم']
+];
+const ORGTYPE={}; ORGSPEC.forEach(function(x){ORGTYPE[x[0]]=x[2]});
+const ORGNAMES=ORGSPEC.map(function(x){return x[0]});
+const ROOT='رئيس مجلس الإدارة';
+const PARENT={}; ORGSPEC.forEach(function(x){PARENT[x[0]]=x[1]});
+try{window.ORGSPEC=ORGSPEC}catch(e){}
+
+/* أسماء الإدارات كما هي في ملفه -> اسم العقدة في الهيكل المعتمد */
 const DEPT_ALIAS={
- 'الادارة العليا':'الإدارة العليا','ادارين المصنع':'إدارة المصنع','الانتاج':'الإنتاج',
- 'التركبيات':'التركيبات','مشرف تركيبات':'التركيبات','المشريات':'المشتريات',
+ 'الادارة العليا':'المدير العام','ادارين المصنع':'مدير المصنع','ادارة المصنع':'مدير المصنع',
+ 'الانتاج':'الانتاج','انتاج':'الانتاج',
+ 'النجارة':'النجارة','الدهانات':'الدهانات','التنجيد':'التنجيد','الماكينات':'الماكينات','العمالة':'العمالة',
+ 'الجودة':'الجودة','التخطيط':'الجودة','التدريب المهني':'الموارد البشرية',
+ 'المالية':'المالية','مالية':'المالية','الادارة المالية':'المالية',
+ 'الحسابات':'الحسابات','حسابات التكاليف':'الحسابات','مخازن':'المخازن','المخازن':'المخازن',
  'الموراد البشرية':'الموارد البشرية','ادارة الموارد البشرية':'الموارد البشرية',
- 'المالية':'الإدارة المالية','مالية':'الإدارة المالية','الادارة المالية':'الإدارة المالية',
- 'مخازن':'المخازن','الهندسية':'الإدارة الهندسية',
- 'التصميمات':'التصميمات والمشروعات','المشروعات':'التصميمات والمشروعات',
- 'مكتب فني صناعي':'المكتب الفني الصناعي','مكتب فني صناعيonline':'المكتب الفني الصناعي','مكتب فني صناعي online':'المكتب الفني الصناعي',
- 'البوفية عدلي المصنع':'البوفيه','المبيعات عدلي':'المبيعات - عدلي',
- 'التصميمات عدلي':'التصميمات والمشروعات - عدلي','الهندسية عدلي':'الإدارة الهندسية - عدلي'
+ 'الحركة':'الحركة','البوفية عدلي المصنع':'البوفيه','البوفيه':'البوفيه','البوفية':'البوفيه',
+ 'المشريات':'المشتريات','المشتريات':'المشتريات',
+ 'التركبيات':'التركيبات','مشرف تركيبات':'التركيبات','التركيبات':'التركيبات',
+ 'مكتب فني صناعي':'المكتب الفني','مكتب فني صناعيonline':'المكتب الفني','مكتب فني صناعي online':'المكتب الفني','المكتب الفني':'المكتب الفني',
+ 'المبيعات':'المبيعات','المبيعات عدلي':'المبيعات',
+ 'التصميمات':'التصميمات','التصميمات عدلي':'التصميمات','المشروعات':'التصميمات',
+ 'الهندسية':'الإدارة الهندسية','الإدارة الهندسية':'الإدارة الهندسية','الهندسية عدلي':'الإدارة الهندسية',
+ 'جرافيك':'الديزاين','الديزاين':'الديزاين','ديزاين':'الديزاين'
 };
 const BUCKETS={'تصفية':'تصفية','انقطاع':'انقطاع','تقاعد':'تقاعد'};
-function rekey(o){Object.keys(o).slice().forEach(k=>{const k2=nk(k);if(k2!==k){o[k2]=o[k];delete o[k]}});return o}
+function rekey(o){Object.keys(o).slice().forEach(function(k){const k2=nk(k);if(k2!==k){o[k2]=o[k];delete o[k]}});return o}
 rekey(DEPT_ALIAS);rekey(BUCKETS);
-/* التسلسل: مبني على الإدارات الفعلية في الملف + مسميات الوظائف (مدير المصنع/مدير إنتاج...) */
-const PARENT={
- 'إدارة المصنع':'الإدارة العليا',
- 'الموارد البشرية':'الإدارة العليا','الإدارة المالية':'الإدارة العليا','الحسابات':'الإدارة العليا',
- 'المشتريات':'الإدارة العليا','المخازن':'الإدارة العليا','المبيعات':'الإدارة العليا',
- 'المبيعات - عدلي':'المبيعات',
- 'التصميمات والمشروعات':'الإدارة العليا','التصميمات والمشروعات - عدلي':'التصميمات والمشروعات',
- 'الإدارة الهندسية':'الإدارة العليا','الإدارة الهندسية - عدلي':'الإدارة الهندسية',
- 'حسابات التكاليف':'الحسابات',
- 'البوفيه':'الإدارة العليا','الحركة':'الإدارة العليا','جرافيك':'الإدارة العليا',
- 'الإنتاج':'إدارة المصنع','النجارة':'إدارة المصنع','الدهانات':'إدارة المصنع','التنجيد':'إدارة المصنع',
- 'الماكينات':'إدارة المصنع','العمالة':'إدارة المصنع','التركيبات':'إدارة المصنع',
- 'المكتب الفني':'إدارة المصنع','المكتب الفني الصناعي':'إدارة المصنع','الجودة':'إدارة المصنع',
- 'التخطيط':'إدارة المصنع','التدريب المهني':'إدارة المصنع','بدون إدارة':'الإدارة العليا'
-};
 
-const ROOT='الإدارة العليا';
+/* لو الإدارة في الملف مش من الهيكل المعتمد: نستنتج القسم من المسمى الوظيفي */
+function deptByTitle(title){
+ const t=nk(title);
+ if(!t)return '';
+ if(/رئيس مجلس/.test(t))return 'رئيس مجلس الإدارة';
+ if(/مدير المصنع/.test(t))return 'مدير المصنع';
+ if(/مدير.{0,3}انتاج/.test(t))return 'مدير الانتاج';
+ if(/المدير العام|مدير عام|مدير الشركة/.test(t))return 'المدير العام';
+ if(/نجار|نجاره/.test(t))return 'النجارة';
+ if(/دهان/.test(t))return 'الدهانات';
+ if(/منجد|تنجيد/.test(t))return 'التنجيد';
+ if(/مكنجي|ماكين|خراط/.test(t))return 'الماكينات';
+ if(/جوده/.test(t))return 'الجودة';
+ if(/تركيب/.test(t))return 'التركيبات';
+ if(/مشتريات|مشتري/.test(t))return 'المشتريات';
+ if(/مخزن|مخازن|استورج/.test(t))return 'المخازن';
+ if(/محاسب|حسابات/.test(t))return 'الحسابات';
+ if(/موارد بشريه|شئون عاملين|شؤون عاملين/.test(t))return 'الموارد البشرية';
+ if(/مبيعات|بيع/.test(t))return 'المبيعات';
+ if(/تصميم|ديزاين|جرافيك/.test(t))return 'التصميمات';
+ if(/هندس/.test(t))return 'الإدارة الهندسية';
+ if(/بوفيه|بوفية/.test(t))return 'البوفيه';
+ if(/حركه/.test(t))return 'الحركة';
+ if(/فني|عامل|مساعد|سائق|خدمات|امن/.test(t))return 'العمالة';
+ return '';
+}
 function deptOf(raw){
  const k=nk(raw);
  if(!k||k==='—'||k==='-')return 'بدون إدارة';
  if(DEPT_ALIAS[k])return DEPT_ALIAS[k];
- if(/ عدلي/.test(k)){const b=k.split(' عدلي')[0].trim();const base=DEPT_ALIAS[b]||txt(raw).split(/\s*-\s*عدلي/)[0].trim();return base+' - عدلي'}
+ if(/ عدلي/.test(k)){const b=k.split(' عدلي')[0].trim();const base=DEPT_ALIAS[b]||txt(raw).split(/\s*-\s*عدلي/)[0].trim();return ORGNAMES.indexOf(base)>=0?base:'المبيعات'}
+ const hit=ORGNAMES.filter(function(n){return nk(n)===k})[0];
+ if(hit)return hit;
  return txt(raw);
 }
+
 /* ================= المستويات الوظيفية ================= */
 const LV=['غير محدد','الإدارة العليا','مدير إدارة','رئيس قسم / مسؤول','مشرف','أخصائي / مهندس','فني / تنفيذي','عامل / مساعد'];
 function lvlOf(title){
@@ -79,37 +166,138 @@ function lvlOf(title){
  return 5;
 }
 /* ================= أعمدة الملفات ================= */
+/* شهادات ومسوغات: عمود في الملف -> مستند في ملف الموظف */
 const DOCMAP={'أصل شهادة الميلاد':'شهادة الميلاد','أصل شهادة المؤهل الدراسي':'شهادة المؤهل','أصل تأدية الخدمة أو الاعفاء':'شهادة أداء الخدمة العسكرية','كعب العمل':'كعب العمل','فيش وتشبيه قديم':'الفيش الجنائي','فيش وتشبيه للشركة':'الفيش الجنائي','ثلاث صورة شخصية':'الصورة الشخصية','صورة الرقم القومي':'صورة البطاقة','عقد عمل':'عقد العمل','صحيفة تدج الاجر':'تدرج الأجر','اقرار الحالة الاجتماعية':'الحالة الاجتماعية','اقرا استلام عمل':'إقرار استلام العمل','استمارة ستة':'س 1','اقرار محل الاقامه':'إقرار محل الإقامة'};
-const MASTER_USED={'كود البصمه':1,'اسم الموظف':1,'تاريخ الميلاد':1,'رقم الهاتف':1,'الوظيفة بالشركه':1,'اسم الادارة':1,'الرقم التاميني':1,'تاريخ استلام العمل':1,'الراتب التأميني':1,'الراتب الحالي':1,'رقم معرف الشخصية':1,'العنوان التفصيلي':1,'المدينة':1,'ID':1};
-const PAY_USED={'كود العامل':1,'اسم الموظف':1,'القسم':1,'الوظيفة':1,'تاريخ التعيين':1,'الحالة التأمينية':1,'الراتب التاميني':1,'بدلات اخري':1,'حافز':1,'التامين الطبي الخاص للموظف':1,'التامين الصحي الخاص بأسر الموظف':1,'اجمالي الاستقطاعات':1,'بدل انتقال':1,'صافي الراتب':1,'ملاحظات':1,'البنك':1,'عدد الساعات الاضافي':1,'غياب بأذن':1,'غياب بدون اذن':1,'تصريح اذن خروج':1,'تأخير':1,'الجزاءات كعقوبة':1};
+const DOCN={}; Object.keys(DOCMAP).forEach(k=>{DOCN[HN(k)]=DOCMAP[k]});
 
-function headerIndex(row){
- const ix={}; row.forEach((h,j)=>{const k=txt(h); if(k&&!(k in ix))ix[k]=j}); return ix;
+/* الحقول اللي البرنامج بيدوّر عليها في ملف الموظفين: [مفتاح, الاسم في البرنامج, أسماء محتملة للعمود] */
+const MASTER_FIELDS=[
+ ['fp','رقم البصمة',['كود البصمه','رقم البصمه','كود الحضور','البصمه','كود الجهاز','رقم البصمه بالجهاز','كود البصمه بالجهاز']],
+ ['name','الاسم',['اسم الموظف','الاسم','اسم العامل','اسم الموظف رباعي','الاسم رباعي','اسم الموظف كامل','اسم']],
+ ['nid','الرقم القومي',['رقم معرف الشخصيه','الرقم القومي','رقم البطاقه','رقم قومي','الرقم القومى']],
+ ['insno','الرقم التأميني',['الرقم التاميني','رقم التامين','الرقم التامينى']],
+ ['deptRaw','القسم / الإدارة',['اسم الاداره','الاداره','القسم','اسم القسم','الاداره التابع لها','الاداره او القسم']],
+ ['title','الوظيفة',['الوظيفه بالشركه','الوظيفه','المسمي الوظيفي','الوظيفه الحاليه']],
+ ['birth','تاريخ الميلاد',['تاريخ الميلاد','الميلاد']],
+ ['start','تاريخ التعيين',['تاريخ استلام العمل','تاريخ التعيين','تاريخ المباشره','تاريخ بدء العمل','تاريخ الالتحاق']],
+ ['ins','الراتب التأميني',['الراتب التاميني','الاجر التاميني','الراتب التامينى','الاجر التامينى']],
+ ['basic','الراتب الحالي',['الراتب الحالي','الراتب الاساسي','الاساسي','الراتب']],
+ ['phone','رقم الهاتف',['رقم الهاتف','الهاتف','رقم التليفون','التليفون','الموبايل','رقم الموبايل','الجوال','رقم الجوال']],
+ ['addrD','العنوان التفصيلي',['العنوان التفصيلي','العنوان','العنوان بالتفصيل']],
+ ['city','المدينة',['المدينه','المحافظه']]
+];
+/* حقول المسير */
+const PAY_FIELDS=[
+ ['code','كود العامل',['كود العامل','رقم الوظيفي','كود الموظف','رقم البصمه','كود البصمه','الكود']],
+ ['name','اسم الموظف',['اسم الموظف','الاسم','اسم العامل']],
+ ['deptRaw','القسم',['القسم','الاداره','اسم الاداره']],
+ ['title','الوظيفة',['الوظيفه','المسمي الوظيفي']],
+ ['start','تاريخ التعيين',['تاريخ التعيين','تاريخ المباشره','تاريخ استلام العمل']],
+ ['insStatus','الحالة التأمينية',['الحاله التامينيه','الموقف التاميني']],
+ ['ins','الراتب التأميني',['الراتب التاميني','الاجر التاميني','الراتب التامينى']],
+ ['allow','البدلات',['بدلات اخري','البدلات','بدلات','بدل']],
+ ['incent','الحافز',['حافز','الحافز','حوافز']],
+ ['med','استقطاع تأمين طبي خاص',['التامين الطبي الخاص للموظف','استقطاع تامين طبي خاص','التامين الطبي','استقطاع تامين طبي خاص للموظف']],
+ ['famMed','استقطاع تأمين الأسرة',['التامين الصحي الخاص باسر الموظف','استقطاع تامين الاسره','تامين الاسره','استقطاع تامين صحي خاص باسر الموظف']],
+ ['ded','إجمالي الاستقطاعات',['اجمالي الاستقطاعات','الاستقطاعات']],
+ ['dAbsPerm','غياب بإذن',['غياب بأذن','غياب باذن']],
+ ['dAbs','غياب بدون إذن',['غياب بدون اذن']],
+ ['dExit','تصريح إذن خروج',['تصريح اذن خروج','تصريح خروج']],
+ ['dLate','تأخير',['تأخير','التاخير']],
+ ['dPen','جزاءات',['الجزاءات كعقوبه','الجزاءات','جزاءات']],
+ ['trans','بدل انتقال',['بدل انتقال','بدل الانتقال']],
+ ['net','صافي الراتب',['صافي الراتب','الصافي']],
+ ['note','ملاحظات',['ملاحظات','ملاحظه']],
+ ['bank','البنك',['البنك','اسم البنك']],
+ ['otH','عدد الساعات الإضافي',['عدد الساعات الاضافي','الساعات الاضافيه','الاضافي']]
+];
+/* أعمدة معروفة في المسير ومش محتاجين نقراها كخانة (بتتحسب في البرنامج) */
+const PAY_SKIP=['الاجر الشامل','الراتب الشامل','اجمالي المستحقات','حصه العامل','ضريبه كسب العمل','الغياب باذن ناتج','اجمالي الاستقطاعات ناتج','الصافي ناتج'];
+
+const MASTER_HINT=['تاريخ الميلاد','الرقم القومي','رقم معرف الشخصيه','الوظيفه بالشركه','المدينه','الرقم التاميني','اصل شهاده الميلاد','النوع','الحاله الاجتماعيه','المؤهل','تاريخ استلام العمل','الراتب التاميني'];
+const PAY_HINT=['صافي الراتب','الاجر الشامل','بدل انتقال','اجمالي الاستقطاعات','عدد الساعات الاضافي','التامين الطبي الخاص للموظف','التامين الصحي الخاص باسر الموظف','حافز','بدلات اخري','تاريخ التعيين'];
+
+function hintScore(nh,hints){let n=0;hints.forEach(h=>{const k=HN(h);if(nh.indexOf(k)>=0)n++});return n}
+function hasNameCol(nh){return nh.some(x=>x==='اسم الموظف'||x==='الاسم'||x==='اسم العامل')}
+/* دور على صف العناوين: أعلى درجة تطابق في أول ١٥ صف */
+function findHeader(rows,kind){
+ let best=-1e9,bi=-1;
+ const max=Math.min(rows.length,15);
+ for(let i=0;i<max;i++){
+  const nh=(rows[i]||[]).map(HN);
+  const cells=nh.filter(Boolean).length;
+  if(cells<2)continue;
+  let sc=hintScore(nh,kind==='pay'?PAY_HINT:MASTER_HINT)*10;
+  if(hasNameCol(nh))sc+=8;
+  if(kind==='pay'&&nh.some(x=>x==='كود العامل'||x==='رقم الوظيفي'||x==='كود البصمه'||x==='رقم البصمه'))sc+=3;
+  if(kind==='master'&&nh.some(x=>x==='كود البصمه'||x==='رقم البصمه'))sc+=3;
+  sc+=Math.min(cells,30)/100;
+  if(sc>best){best=sc;bi=i}
+ }
+ return bi;
 }
-function findRow(rows,label,max){
- for(let i=0;i<Math.min(rows.length,max||12);i++){ if((rows[i]||[]).some(c=>nk(c)===nk(label)))return i; }
- return -1;
+/* الصف اللي بعد العناوين: عناوين تانية ولا أول صف بيانات؟ */
+function headerish(row){
+ if(!row)return false;
+ let ne=0,num2=0,dtc=0;
+ row.forEach(c=>{
+  if(c instanceof Date){dtc++;return}
+  const s=txt(c); if(!s)return; ne++;
+  if(/^\d+(\.\d+)?$/.test(arDig(s)))num2++;
+ });
+ if(ne+dtc<2)return false;
+ if(dtc)return false;
+ return num2/(ne+dtc)<=0.25;
+}
+/* مطابقة الأعمدة بالاسم بعد التطبيع — من غير أي مطابقة بالموضع */
+function mapCols(labels,fields){
+ const nh=labels.map(HN), used={}, cols={}, info=[];
+ fields.forEach(f=>{
+  const k=f[0],label=f[1],al=f[2].map(HN);
+  let j=-1;
+  for(let i=0;i<nh.length;i++){ if(used[i])continue; if(nh[i]&&al.indexOf(nh[i])>=0){j=i;break} }
+  if(j>=0){used[j]=1;cols[k]=j;info.push({field:k,label:label,j:j,header:txt(labels[j])})}
+ });
+ return {cols:cols,used:used,info:info,nh:nh};
+}
+function sheetLabels(rows,hi){
+ const h1=(rows[hi]||[]).map(txt);
+ const two=hi+1<rows.length&&headerish(rows[hi+1]);
+ const h2=two?(rows[hi+1]||[]).map(txt):[];
+ const W=Math.max(h1.length,h2.length);
+ const labels=[];
+ for(let j=0;j<W;j++)labels.push(txt(h2[j])||txt(h1[j])||'');
+ return {labels:labels,two:two,start:hi+(two?2:1),width:W};
 }
 /* ================= قراءة الملفات ================= */
-function sheetRows(wb,kind){
+function classify(rows){
+ const mh=findHeader(rows,'master'), ph=findHeader(rows,'pay');
+ if(mh<0&&ph<0)return null;
+ const sc=(hi,kind)=>{const nh=(rows[hi]||[]).map(HN);let s=hintScore(nh,kind==='pay'?PAY_HINT:MASTER_HINT);if(hasNameCol(nh))s+=2;return s};
+ const ms=mh>=0?sc(mh,'master'):-9, ps=ph>=0?sc(ph,'pay'):-9;
+ return ps>ms?'pay':'master';
+}
+function sheetRows(wb){
+ let master=null,pay=null;
  for(const name of wb.SheetNames){
   const ws=wb.Sheets[name];
   const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:'',blankrows:true});
   if(!rows||!rows.length)continue;
-  if(kind==='master'&&findRow(rows,'اسم الموظف')>=0&&rows.slice(0,3).some(r=>r.some(c=>nk(c)==='كود البصمه')))return rows;
-  if(kind==='pay'&&findRow(rows,'كود العامل')>=0)return rows;
+  const k=classify(rows);
+  if(k==='master'&&!master)master=rows;
+  else if(k==='pay'&&!pay)pay=rows;
  }
- return null;
+ return {master:master,pay:pay};
 }
 function readFile(file){
  return new Promise((res,rej)=>{
   const fr=new FileReader();
   fr.onload=()=>{ try{
-    const wb=XLSX.read(new Uint8Array(fr.result),{type:'array',cellDates:true});
-    const m=sheetRows(wb,'master'), p=sheetRows(wb,'pay');
-    if(m)return res({kind:'master',rows:m,name:file.name});
-    if(p)return res({kind:'pay',rows:p,name:file.name});
-    rej(new Error('الملف «'+file.name+'» مش فيه شيت الموظفين ولا المسير'));
+    const wb=XLSX.read(new Uint8Array(fr.result),{type:'array',cellDates:false});
+    const s=sheetRows(wb);
+    if(s.master)return res({kind:'master',rows:s.master,name:file.name});
+    if(s.pay)return res({kind:'pay',rows:s.pay,name:file.name});
+    rej(new Error('الملف «'+file.name+'» مش فيه لا بيانات موظفين ولا مسير مرتبات. لازم يكون فيه صف عناوين فيه «اسم الموظف» أو «الاسم».'));
   }catch(e){rej(e)} };
   fr.onerror=()=>rej(new Error('تعذر قراءة الملف'));
   fr.readAsArrayBuffer(file);
@@ -117,64 +305,88 @@ function readFile(file){
 }
 /* ================= تحليل ملف الموظفين ================= */
 function parseMaster(rows){
- const hi=findRow(rows,'اسم الموظف'); if(hi<0)return [];
- const hdr=(rows[hi]||[]).map(txt), ix=headerIndex(hdr);
- const g=(r,n)=>{const j=ix[n];return j==null?'':r[j]};
- const out=[];
- for(let i=hi+1;i<rows.length;i++){
-  const r=rows[i]||[]; const name=txt(g(r,'اسم الموظف'));
-  if(!name||name==='الإجمالي')continue;
-  const rec={fp:txt(g(r,'كود البصمه')),name:name,birth:dt(g(r,'تاريخ الميلاد')),phone:txt(g(r,'رقم الهاتف')),
-   title:txt(g(r,'الوظيفة بالشركه')),deptRaw:txt(g(r,'اسم الادارة')),insno:txt(g(r,'الرقم التاميني')),
-   start:dt(g(r,'تاريخ استلام العمل')),ins:num(g(r,'الراتب التأميني')),basic:num(g(r,'الراتب الحالي')),
-   nid:txt(g(r,'رقم معرف الشخصية')),addr:[txt(g(r,'العنوان التفصيلي')),txt(g(r,'المدينة'))].filter(Boolean).join(' - '),
+ const out={list:[],hi:-1,map:null,missing:[],colsCount:0,skipped:0,empty:0};
+ if(!rows||!rows.length)return out;
+ const hi=findHeader(rows,'master'); if(hi<0){out.missing=['name'];return out}
+ const L=sheetLabels(rows,hi);
+ const mm=mapCols(L.labels,MASTER_FIELDS);
+ out.hi=hi;out.colsCount=L.labels.filter(Boolean).length;
+ const cols=mm.cols;
+ const missing=[];
+ if(cols.name==null)missing.push('name');
+ if(cols.fp==null&&cols.nid==null&&cols.phone==null)missing.push('fp');
+ out.missing=missing;
+ out.map={info:mm.info,used:mm.used,labels:L.labels,two:L.two,missing:missing};
+ const g=(r,k)=>{const j=cols[k];return j==null?'':r[j]};
+ for(let i=L.start;i<rows.length;i++){
+  const r=rows[i]||[];
+  let name=txt(g(r,'name'));
+  let fp=txt(arDig(g(r,'fp')));
+  if(!name&&looksName(fp)){name=fp;fp=''}
+  if(!name||nk(name)==='الاجمالي'||name==='الإجمالي'){if(r.some(c=>txt(c)!==''))out.skipped++;continue}
+  const rec={fp:fp,name:name,birth:dt(g(r,'birth')),phone:txt(arDig(g(r,'phone'))),
+   title:txt(g(r,'title')),deptRaw:txt(g(r,'deptRaw')),insno:txt(arDig(g(r,'insno'))),
+   start:dt(g(r,'start')),ins:num(g(r,'ins')),basic:num(g(r,'basic')),
+   nid:txt(arDig(g(r,'nid'))),addr:[txt(g(r,'addrD')),txt(g(r,'city'))].filter(Boolean).join(' - '),
    extras:[],docs:{}};
-  hdr.forEach((h,j)=>{ if(!h||MASTER_USED[h])return; const v=r[j];
-   if(DOCMAP[h]){ if(isTrue(v))rec.docs[DOCMAP[h]]={name:'موجود في ملف الموظفين'}; return; }
+  L.labels.forEach((h,j)=>{
+   if(!h)return;
+   if(mm.used[j])return;
+   const v=r[j];
+   const docName=DOCN[HN(h)];
+   if(docName){ if(isTrue(v))rec.docs[docName]={name:'موجود في ملف الموظفين'}; return; }
    if(v===null||v===undefined||txt(v)===''||v===false)return;
-   rec.extras.push([h,v===true?'✓':(dt(v)||txt(v))]);
+   rec.extras.push([h,v===true?'✓':(dt(v)||txt(arDig(v)))]);
   });
-  out.push(rec);
+  out.list.push(rec);
  }
  return out;
 }
 /* ================= تحليل مسير المرتبات ================= */
 function parsePayroll(rows){
- const hi=findRow(rows,'كود العامل'); if(hi<0)return null;
- const h1=(rows[hi]||[]).map(txt), h2=(rows[hi+1]||[]).map(txt);
- const labels=[]; let carry='';
- for(let j=0;j<Math.max(h1.length,h2.length);j++){
-  if(h1[j])carry=h1[j];
-  labels.push(txt(h2[j])||carry||'');
- }
- const ix={}; labels.forEach((l,j)=>{if(l&&!(l in ix))ix[l]=j});
- const g=(r,n)=>{const j=ix[n];return j==null?'':r[j]};
+ if(!rows||!rows.length)return null;
+ const hi=findHeader(rows,'pay'); if(hi<0)return null;
+ const L=sheetLabels(rows,hi);
+ const mm=mapCols(L.labels,PAY_FIELDS);
+ const cols=mm.cols;
+ if(cols.name==null&&cols.code==null)return null;
+ const g=(r,k)=>{const j=cols[k];return j==null?'':r[j]};
  const list=[],raw=[];
- for(let i=hi+2;i<rows.length;i++){
-  const r=rows[i]||[]; const name=txt(g(r,'اسم الموظف'));
-  if(!name||name==='الإجمالي'||nk(name)==='الإجمالي')continue;
-  const code=txt(g(r,'كود العامل'));
-  if(!code&&!dt(g(r,'تاريخ التعيين')))continue;
-  const rec={code:code,name:name,deptRaw:txt(g(r,'القسم')),title:txt(g(r,'الوظيفة')),
-   start:dt(g(r,'تاريخ التعيين')),insStatus:txt(g(r,'الحالة التأمينية')),
-   ins:num(g(r,'الراتب التاميني')),allow:num(g(r,'بدلات اخري')),incent:num(g(r,'حافز')),
-   med:num(g(r,'التامين الطبي الخاص للموظف')),famMed:num(g(r,'التامين الصحي الخاص بأسر الموظف')),
-   ded:num(g(r,'اجمالي الاستقطاعات')),dAbsPerm:num(g(r,'غياب بأذن')),dAbs:num(g(r,'غياب بدون اذن')),
-   dExit:num(g(r,'تصريح اذن خروج')),dLate:num(g(r,'تأخير')),dPen:num(g(r,'الجزاءات كعقوبة')),
-   trans:num(g(r,'بدل انتقال')),net:num(g(r,'صافي الراتب')),note:txt(g(r,'ملاحظات')),
-   bank:txt(g(r,'البنك')),otH:num(g(r,'عدد الساعات الاضافي')),extras:[]};
-  labels.forEach((l,j)=>{ if(!l||PAY_USED[nk(l)]||PAY_USED[l])return; const v=r[j];
-   if(v===null||v===undefined||txt(v)==='')return; rec.extras.push([l,txt(v)]); });
+ for(let i=L.start;i<rows.length;i++){
+  const r=rows[i]||[];
+  const name=txt(g(r,'name'));
+  let code=txt(arDig(g(r,'code')));
+  if(nk(name)==='الاجمالي'||name==='الإجمالي')continue;
+  if(!name&&!code)continue;
+  if(!name&&looksName(code)){/* الكود فيه اسم */ }
+  const rec={code:code,name:name,deptRaw:txt(g(r,'deptRaw')),title:txt(g(r,'title')),
+   start:dt(g(r,'start')),insStatus:txt(g(r,'insStatus')),
+   ins:num(g(r,'ins')),allow:num(g(r,'allow')),incent:num(g(r,'incent')),
+   med:num(g(r,'med')),famMed:num(g(r,'famMed')),
+   ded:num(g(r,'ded')),dAbsPerm:num(g(r,'dAbsPerm')),dAbs:num(g(r,'dAbs')),
+   dExit:num(g(r,'dExit')),dLate:num(g(r,'dLate')),dPen:num(g(r,'dPen')),
+   trans:num(g(r,'trans')),net:num(g(r,'net')),note:txt(g(r,'note')),
+   bank:txt(g(r,'bank')),otH:num(g(r,'otH')),extras:[]};
+  if(!rec.name&&looksName(rec.code)){rec.name=rec.code;rec.code=''}
+  L.labels.forEach((h,j)=>{
+   if(!h||mm.used[j])return;
+   if(PAY_SKIP.indexOf(HN(h))>=0)return;
+   const v=r[j];
+   if(v===null||v===undefined||txt(v)==='')return;
+   rec.extras.push([h,txt(arDig(v))]);
+  });
   list.push(rec);
-  raw.push((r||[]).map(c=>c instanceof Date?dt(c):(typeof c==='number'?c:txt(c))));
+  raw.push((r||[]).map(c=>c instanceof Date?dt(c):(typeof c==='number'?c:txt(arDig(c)))));
  }
  /* عرض الأعمدة الفعلي: آخر عمود فيه بيانات، وبلا أعمدة فاضية في الآخر */
  let last=0;
  raw.forEach(r=>{for(let j=r.length-1;j>=0;j--){if(txt(r[j])!==''){if(j>last)last=j;break}}});
  const W=Math.max(6,last+1);
- const seenL={}, L2=labels.slice(0,W).map(l=>{const b=l||'عمود';seenL[b]=(seenL[b]||0)+1;return seenL[b]>1?b+' '+(seenL[b]):b});
+ const seenL={}, L2=L.labels.slice(0,W).map(l=>{const b=l||'عمود';seenL[b]=(seenL[b]||0)+1;return seenL[b]>1?b+' '+(seenL[b]):b});
  const R2=raw.map(r=>{const a=r.slice(0,W);while(a.length<W)a.push('');return a});
- return {list:list,labels:L2,raw:R2,kc:Math.max(0,ix['كود العامل']||0)};
+ const kc=cols.code!=null?cols.code:(cols.name!=null?cols.name:0);
+ return {list:list,labels:L2,raw:R2,kc:Math.max(0,kc),
+  map:{info:mm.info,used:mm.used,labels:L.labels,two:L.two,missing:(cols.name==null?['name']:[])}};
 }
 /* ================= الدمج والبناء ================= */
 function score(m){return ['nid','insno','phone','birth','start','ins','basic','title'].filter(k=>m[k]).length*10+m.extras.length}
@@ -187,7 +399,7 @@ function mergeInto(a,b){
 }
 const HRIMP={};
 HRIMP.build=function(masterRows,payRows){
- const M=parseMaster(masterRows||[]), P=parsePayroll(payRows||[]);
+ const MM=parseMaster(masterRows||[]), M=MM.list, P=parsePayroll(payRows||[]);
  /* 1) دمج تكرار ملف الموظفين: نفس الكود + اسم متشابه = نفس الشخص */
  const toks=x=>nk(x).split(' ').filter(Boolean);
  const sim=(a,b)=>{const A=toks(a),B=toks(b);if(!A.length||!B.length)return 0;let c=0;const u=new Set(B);A.forEach(x=>{if(u.has(x)){c++;u.delete(x)}});return c/Math.max(A.length,B.length)};
@@ -256,6 +468,14 @@ HRIMP.build=function(masterRows,payRows){
  };
  persons.forEach(m=>emps.push(mk(m,m.p)));
  pay.forEach(p=>{ if(!p.m)emps.push(mk(null,p)); });
+ /* 3.5) الإدارات اللي مش في الهيكل المعتمد: تتحدد من المسمى الوظيفي */
+ const deptFix={};
+ emps.forEach(function(e){
+  if(!e.dept||e.dept==='بدون إدارة')return;
+  if(ORGNAMES.indexOf(e.dept)>=0)return;
+  const d=deptByTitle(e.title);
+  if(d){deptFix[e.dept+' -> '+d]=1;e.dept=d}
+ });
  /* 4) الإدارات + المسؤولين */
  const cnt={}; emps.forEach(e=>{cnt[e.dept]=(cnt[e.dept]||0)+1});
  const heads={};
@@ -266,15 +486,14 @@ HRIMP.build=function(masterRows,payRows){
   const cur=heads[e.dept];
   if(!cur||rank(e)<rank(cur))heads[e.dept]=e;
  });
- const set=new Set(Object.keys(cnt)); set.add(ROOT);
- Object.keys(cnt).forEach(n=>{let q=PARENT[n];while(q){set.add(q);q=PARENT[q]}});
- const names=[...set];
+ const names=ORGNAMES.slice();
+ Object.keys(cnt).forEach(function(n){if(n&&n!=='بدون إدارة'&&names.indexOf(n)<0){names.push(n);PARENT[n]='المدير العام';ORGTYPE[n]='قسم'}});
  const depts=[], idOf={};
- names.forEach((n,i)=>{idOf[n]='dp'+(i+1)});
- names.forEach(n=>{
+ names.forEach(function(n,i){idOf[n]='dp'+(i+1)});
+ names.forEach(function(n){
   const par=PARENT[n]||'';
   depts.push({id:idOf[n],name:n,cap:cnt[n]||0,mgr:heads[n]?heads[n].name:'',title:heads[n]?heads[n].title:'',
-   par:par?(idOf[par]||''):'',axis:'رأسي',type:(n===ROOT?'قطاع':(names.some(x=>PARENT[x]===n)?'إدارة':'قسم'))});
+   par:par?(idOf[par]||''):'',axis:'رأسي',type:ORGTYPE[n]||'قسم'});
  });
  /* 5) المدير المباشر لكل موظف */
  emps.forEach(e=>{
@@ -285,22 +504,30 @@ HRIMP.build=function(masterRows,payRows){
  });
  const stats={
   masterRows:M.length, masterPersons:persons.length, dupRows:dupRows, fpClash:fpClash,
+  masterCols:MM.colsCount, masterMapped:MM.map?MM.map.info.length:0, masterSkipped:MM.skipped,
   payRows:pay.length, payDup:payDup, payMatched:pay.filter(p=>p.m).length, payNew:pay.filter(p=>!p.m).length,
+  payCols:P?(P.map?P.map.info.length:0):0,
   total:emps.length, onPay:emps.filter(e=>e.pstat==='على المسير').length,
   offPay:emps.filter(e=>e.pstat==='غير مدرج في المسير').length,
-  buckets:{}, depts:names.length, levels:[...new Set(emps.map(e=>e.lvl).filter(Boolean))].length
+  buckets:{}, depts:names.length, deptFix:Object.keys(deptFix).length, noDept:emps.filter(function(e){return !e.dept||e.dept==='بدون إدارة'}).length, levels:[...new Set(emps.map(e=>e.lvl).filter(Boolean))].length
  };
  emps.forEach(e=>{if(['تصفية','انقطاع','تقاعد'].includes(e.pstat))stats.buckets[e.pstat]=(stats.buckets[e.pstat]||0)+1});
  const chairEmp=emps.filter(e=>/رئيس مجلس/.test(nk(e.title))).sort((a,b)=>(b.basic||0)-(a.basic||0))[0]||null;
  const chair={title:chairEmp?chairEmp.title:'رئيس مجلس الإدارة',name:chairEmp?chairEmp.name:''};
- return {emps:emps,depts:depts,stats:stats,chair:chair,
+ const mapInfo={
+  master:MM.map?{info:MM.map.info.map(x=>({header:x.header,label:x.label,letter:colLetter(x.j),j:x.j})),
+   missing:MM.missing,labels:MM.map.labels,used:MM.map.used}:null,
+  pay:P&&P.map?{info:P.map.info.map(x=>({header:x.header,label:x.label,letter:colLetter(x.j),j:x.j})),missing:P.map.missing,labels:P.map.labels,used:P.map.used}:null
+ };
+ return {emps:emps,depts:depts,stats:stats,chair:chair,map:mapInfo,
   pay:P?{labels:P.labels,raw:P.raw,kc:P.kc}:null};
 };
 HRIMP.readFile=readFile;
+HRIMP.HN=HN;
 if(typeof window!=='undefined')window.HRIMP=HRIMP; else if(typeof module!=='undefined')module.exports=HRIMP;
 })();
 
-/* ===== v2.8.0: تبويب «⬆ استيراد وتنظيم» (الاستيراد من ملفات Excel) ===== */
+/* ===== تبويب «⬆ استيراد وتنظيم» (الاستيراد من ملفات Excel) ===== */
 (function(){
  if(typeof NAV==='undefined'||typeof M==='undefined')return;
  try{ if(!M.imp)M.imp={t:'استيراد وتنظيم',cols:[]}; }catch(e){return}
