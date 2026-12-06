@@ -380,7 +380,7 @@ window.dmPickScan=async input=>{
  render();
  toastMsg(m.scan?'تم إرفاق السكان — هيظهر مع القرار في المعاينة والطباعة':'مفيش سكان اتضاف');
 };
-window.dmDelScan=()=>{const m=S().f;if(!m)return;if(!confirm('حذف سكان المستند؟'))return;m.scan=null;render();toastMsg('تم حذف السكان')};
+window.dmDelScan=()=>{const m=S().f;if(!m)return;if(!confirm('حذف سكان المستند؟'))return;((m.scan&&m.scan.pages)||[]).forEach(p=>{try{window.fbDelFile&&fbDelFile(p)}catch(e){}});m.scan=null;render();toastMsg('تم حذف السكان')};
 window.dmType=t=>{const m=S().f;if(!m)return;m.type=t;if(!m.id){m.no=nextNo(t,m.date)}m.ref=autoRef(m);render()};
 window.dmRef=()=>{const m=S().f;if(!m)return;m.ref=autoRef(m);const e=document.getElementById('df_ref');if(e)e.value=m.ref};
 window.dmPickEmp=n=>{const m=S().f;if(!m)return;m.emp=n;const e=(D.emp||[]).find(x=>x.name===n);if(e){m.job=e.title||'';m.dept=e.dept||'';if(!m.start)m.start=e.start||''}render()};
@@ -393,7 +393,7 @@ window.dmSave=()=>{const m=S().f;if(!m)return;
  const L=memos();
  if(m.id){const i=L.findIndex(x=>x.id===m.id);if(i>=0)L[i]=Object.assign({},L[i],m)}else{m.id=uid();m.created=new Date().toISOString();L.push(m)}
  save();S().v='list';S().f=null;render();toastMsg('تم الحفظ')};
-window.dmDel=id=>{const m=memos().find(x=>x.id===id);if(!m)return;if(!confirm('حذف «'+(m.subject||m.type)+'» نهائيًا؟'))return;D.dec=memos().filter(x=>x.id!==id);save();render();toastMsg('تم الحذف')};
+window.dmDel=id=>{const m=memos().find(x=>x.id===id);if(!m)return;if(!confirm('حذف «'+(m.subject||m.type)+'» نهائيًا؟'))return;((m.scan&&m.scan.pages)||[]).forEach(p=>{try{window.fbDelFile&&fbDelFile(p)}catch(e){}});D.dec=memos().filter(x=>x.id!==id);save();render();toastMsg('تم الحذف')};
 window.dmShow=id=>{const m=memos().find(x=>x.id===id);if(!m)return;openPrev(m)};
 window.dmPrev=()=>{const m=S().f;if(!m)return;if(!String(m.body||'').trim())dmGen();openPrev(m)};
 function toastMsg(t){try{if(window.toastMsg2)return toastMsg2(t)}catch(e){}const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;inset-inline:0;bottom:22px;margin:auto;width:fit-content;background:#0f172a;color:#fff;padding:10px 18px;border-radius:12px;z-index:9999;font-size:14px;box-shadow:0 10px 30px #0006';document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
