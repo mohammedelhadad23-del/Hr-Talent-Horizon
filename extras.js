@@ -1,5 +1,5 @@
 /* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
-const APP_VERSION='2.7.1',APP_DATE='2026-12-06';
+const APP_VERSION='2.8.0',APP_DATE='2026-12-06';
 (function(){
 const E=s=>esc(s);
 const CHANGES=['القرارات الإدارية والمذكرات: جدول بفلتر السنوات وبحث، وصياغة رسمية جاهزة للطباعة من قالب أو بالذكاء الاصطناعي، وطباعة على ترويسة الشركة (صورة أو PDF) بمقاس A4','لوحة تحليلات البيانات: فلاتر (الفترة، الإدارة، التعاقد، النوع)، مؤشرات مع مقارنة بالفترة السابقة، ورسوم تفاعلية (اتجاه العاملين، تعيينات ومغادرات، حضور يومي، خريطة حرارية، أجور، أداء)، والضغط على أي رسم يصفّي البيانات','حالة الاستخدام في الإعدادات (القراءات والكتابة والتخزين مقابل حدود Firebase المجانية) وخيارات شكل وموضع التابات','الإجازات الرسمية: تُسجل مرة وتسري على كل الموظفين ولا تُحسب غيابًا في الحضور والمرتبات ولا من رصيد الإجازة السنوية','تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
@@ -140,3 +140,33 @@ render=function(){if(cur==='rep'){if(window.guardRender&&guardRender())return;re
 
 /* v2.2.2: عند الضغط على تاب تظهر الصفحة نفسها قدامك (تمرير لأول الصفحة) */
 (function(){const g=window.go;if(g&&!g._sc){window.go=function(k){const nv=document.querySelector('nav'),sl=nv?nv.scrollLeft:0,st=nv?nv.scrollTop:0;const r=g.apply(this,arguments);if(nv){nv.scrollLeft=sl;nv.scrollTop=st}const m=document.querySelector('#main')||document.querySelector('main');if(m){m.scrollTop=0;const go=()=>{const t=m.getBoundingClientRect().top+window.pageYOffset;window.scrollTo(0,Math.max(0,t-8))};go();setTimeout(go,60)}return r};window.go._sc=1}})();
+/* ===== v2.8.0: تبويب «⬆ استيراد وتنظيم» (الاستيراد من ملفات Excel) ===== */
+(function(){
+ if(typeof NAV==='undefined'||typeof M==='undefined')return;
+ try{ if(!M.imp)M.imp={t:'استيراد وتنظيم',cols:[]}; }catch(e){return}
+ try{ if(!NAV.some(function(x){return x[0]==='imp'}))NAV.splice(Math.max(0,NAV.length-1),0,['imp','⬆ استيراد وتنظيم']); }catch(e){}
+ function patchCV(){
+  var cv=window.canView;
+  if(typeof cv!=='function'||cv.__impp)return;
+  var w=function(k){return cv(k==='imp'?'emp':k)};
+  w.__impp=1;window.canView=w;
+ }
+ var _nav=window.nav;
+ if(typeof _nav==='function')window.nav=function(){patchCV();return _nav.apply(this,arguments)};
+ var _r=window.render;
+ if(typeof _r==='function')window.render=function(){
+  try{
+   if(typeof cur!=='undefined'&&cur==='imp'){
+    if(window.importV)return importV();
+    var m=document.querySelector('#main');
+    if(m)m.innerHTML='<div class="box"><h2>استيراد وتنظيم</h2><p class="mut">شاشة الاستيراد لسه بتتحمل. استنى لحظة وحدّث الصفحة لو ما ظهرتش.</p></div>';
+    return;
+   }
+  }catch(e){}
+  return _r.apply(this,arguments);
+ };
+ ['import.js','hrimport.js'].forEach(function(f){
+  if(document.querySelector('script[src="'+f+'"]'))return;
+  var s=document.createElement('script');s.src=f;document.body.appendChild(s);
+ });
+})();
