@@ -528,21 +528,36 @@ if(!cols.length)return sel+'<p class="mut">المصفوفة بتحتاج عقد 
 const names=cols.map(c=>c.name),cell=(r,c)=>{const s=subNames(r.id),L=D.emp.filter(e=>s.has(e.dept)&&(c?e.proj===c.name:!names.includes(e.proj)));return L.length?`<b>${L.length}</b><div class="mut" style="font-size:11px">${L.map(e=>esc(e.name)).join('، ')}</div>`:'<span class="mut">—</span>'};
 return sel+`<div class="tw"><table><tr><th>${esc(rt)} / المشروع</th>${cols.map(c=>`<th>${esc(c.name)}<div class="mut">${esc(c.mgr||'')}</div></th>`).join('')}<th>بدون مشروع</th></tr>${rows.map(r=>`<tr><th>${esc(r.name)}<div class="mut">${esc(r.mgr||'')}</div></th>${cols.map(c=>`<td style="white-space:normal;max-width:200px">${cell(r,c)}</td>`).join('')}<td style="white-space:normal;max-width:200px">${cell(r,null)}</td></tr>`).join('')||'<tr><td class="mut">لا توجد صفوف</td></tr>'}</table></div>`}
 function orgMove(id,d){const n=D.dept.find(x=>x.id===id),sb=kidsOf(n.par||''),i=sb.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=sb.length)return;const a=D.dept.indexOf(sb[i]),b=D.dept.indexOf(sb[j]);[D.dept[a],D.dept[b]]=[D.dept[b],D.dept[a]];save();orgV()}
+function orgNorm(v){return String(v||'').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/[ىئ]/g,'ي').replace(/\s+/g,' ').trim()}
+function orgBak(){try{return JSON.parse(localStorage.getItem('hr_org_bak')||'null')}catch(e){return null}}
 function orgSeed(){const S=window.ORGSPEC;if(!S||!S.length){alert('ملف الاستيراد مش متحمّل — افتح الصفحة من جديد');return}
-if(D.dept.length&&!confirm('هيتم استبدال الهيكل الحالي بالهيكل المعتمد (بيانات الموظفين مش هتتأثر). متابعة؟'))return;
-const norm=function(v){return String(v||'').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/[ىئ]/g,'ي').replace(/\s+/g,' ').trim()};
-const old={};(D.dept||[]).forEach(function(d){old[norm(d.name)]=d});
-const idOf={},nodes=[];
-S.forEach(function(x,i){const o=old[norm(x[0])];idOf[x[0]]=o?o.id:'dp'+(i+1)});
-S.forEach(function(x){const o=old[norm(x[0])]||{};nodes.push({id:idOf[x[0]],name:x[0],cap:o.cap||0,mgr:o.mgr||'',title:o.title||'',par:idOf[x[1]]||'',axis:'رأسي',type:x[2]||'قسم'})});
-/* المسؤول: أول موظف في نفس العقدة مسماه إداري */
-nodes.forEach(function(n){const cand=D.emp.filter(function(e){return e.dept===n.name&&e.title&&!/عامل|مساعد/.test(e.title)});if(cand.length){n.mgr=cand[0].name;n.title=cand[0].title||''}});
-D.dept=nodes;if(D.chair)D.chair.title='رئيس مجلس الإدارة';save();orgV()}
+ const norm=orgNorm,old={};(D.dept||[]).forEach(function(d){old[norm(d.name)]=d});
+ const keep=new Set(S.map(function(x){return norm(x[0])}));
+ const gone=(D.dept||[]).filter(function(d){return !keep.has(norm(d.name))});
+ const add=S.filter(function(x){return !old[norm(x[0])]});
+ const goneNames=new Set(gone.map(function(d){return d.name}));
+ const orph=(D.emp||[]).filter(function(e){return goneNames.has(e.dept)});
+ let m='هيكل الشركة عندك دلوقتي فيه '+(D.dept||[]).length+' عقدة. هيتبني الهيكل المعتمد ('+S.length+' عقدة).\n\n';
+ m+='• هيتضاف '+add.length+' عقدة جديدة.\n';
+ m+='• هيتحدّث '+S.filter(function(x){return old[norm(x[0])]}).length+' عقدة موجودة (نفس العقدة، مش هتتمسح).\n';
+ if(gone.length)m+='• هيتمسح '+gone.length+' عقدة مش في الهيكل المعتمد: '+gone.map(function(d){return d.name}).join('، ')+'\n';
+ if(orph.length)m+='• '+orph.length+' موظف إدارتهم من العقد دي — هيفضلوا زي ما هما في شؤون العاملين، بس مش هيظهروا في الشجرة لحد ما تحوّلهم لقسم من الهيكل الجديد: '+orph.slice(0,8).map(function(e){return e.name}).join('، ')+(orph.length>8?' وغيرهم':'')+'\n';
+ m+='\nمفيش أي موظف أو مرتبات أو حضور هيتأثر. هيتحفظ نسخة من الهيكل الحالي تقدر ترجعلها. متابعة؟';
+ if((D.dept||[]).length&&!confirm(m))return;
+ try{localStorage.setItem('hr_org_bak',JSON.stringify({when:new Date().toISOString(),chair:D.chair||null,dept:JSON.parse(JSON.stringify(D.dept||[]))}))}catch(e){}
+ const idOf={},nodes=[];
+ S.forEach(function(x,i){const o=old[norm(x[0])];idOf[x[0]]=o?o.id:'dp'+(i+1)});
+ S.forEach(function(x){const o=old[norm(x[0])]||{};nodes.push({id:idOf[x[0]],name:x[0],cap:o.cap||0,mgr:o.mgr||'',title:o.title||'',par:idOf[x[1]]||'',axis:'رأسي',type:x[2]||'قسم'})});
+ nodes.forEach(function(n){if(n.mgr)return;const c=D.emp.filter(function(e){return e.dept===n.name&&e.title&&!/عامل|مساعد/.test(e.title)});if(c.length){n.mgr=c[0].name;n.title=c[0].title||''}});
+ D.dept=nodes;if(D.chair)D.chair.title='رئيس مجلس الإدارة';save();orgV()}
+function orgRestore(){const b=orgBak();if(!b||!b.dept){alert('مفيش نسخة محفوظة');return}
+ if(!confirm('هيرجع الهيكل زي ما كان قبل بناء الهيكل المعتمد ('+b.dept.length+' عقدة). متابعة؟'))return;
+ D.dept=b.dept;if(b.chair)D.chair=b.chair;save();orgV()}
 function orgReset(){if(!confirm('سيتم حذف كل العقد لتبدأ هيكلاً جديداً من الصفر (بيانات الموظفين لن تُحذف). متابعة؟'))return;D.dept=[];D.chair={title:'رئيس مجلس الإدارة',name:''};D.dshift={};save();orgV()}
 function orgFormHtml(){const f0=window._of;if(!f0)return'';const n=f0.mode==='edit'?D.dept.find(x=>x.id===f0.id):{name:'',mgr:'',title:'',cap:0,par:f0.par,type:f0.par?'قسم':'قطاع',axis:'رأسي'},desc=id=>kidsOf(id).flatMap(x=>[x.id,...desc(x.id)]),bad=f0.mode==='edit'?[n.id,...desc(n.id)]:[],op=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
 return`<div class="box noprint"><h3>${f0.mode==='edit'?'تعديل '+esc(n.name):'إضافة عقدة جديدة'}</h3><form id="of"><label>الاسم<input name="name" value="${esc(n.name)}"></label><label>النوع<select name="type">${op(TYPES,nType(n))}</select></label><label>المحور (للمصفوفة)<select name="axis">${op(['رأسي','أفقي'],n.axis==='أفقي'?'أفقي':'رأسي')}</select></label><label>المسؤول (من موظفي الشركة)<select name="mgr"><option value="">—</option>${D.emp.map(e=>`<option ${e.name===n.mgr?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label><label>مسمى المسؤول<input name="title" value="${esc(n.title||'')}" placeholder="مثلاً: مدير عام"></label><label>العدد المعتمد<input name="cap" type="number" value="${n.cap||0}"></label><label>يتبع<select name="par"><option value="">— مستوى أعلى (تحت رئيس مجلس الإدارة) —</option>${D.dept.filter(x=>!bad.includes(x.id)).map(x=>`<option value="${x.id}" ${x.id===(n.par||'')?'selected':''}>${esc(x.name)} (${esc(nType(x))})</option>`).join('')}</select></label><button class="btn">حفظ</button> <button type="button" class="btn g" onclick="_of=null;orgV()">إلغاء</button></form></div>`}
 function orgV(){const v=window._ov2==='list'||window._ov2==='sec'||window._ov2==='mat'?window._ov2:'chart',c=D.chair||{title:'رئيس مجلس الإدارة',name:''},rt=rootsOf(),f0=window._of;
-const tb=`<div class="noprint" style="margin-bottom:12px;display:flex;gap:6px;flex-wrap:wrap">${[['chart','شجرة (مخطط)'],['sec','قطاعات'],['mat','مصفوفة'],['list','قائمة وتعديل']].map(([k,l])=>`<button class="btn ${v===k?'':'g'}" onclick="_ov2='${k}';orgV()">${l}</button>`).join('')}<button class="btn" onclick="orgAdd('')" style="background:#1d8a4e">+ إضافة عقدة</button><button class="btn" onclick="orgSeed()" style="background:#0b6b8f">بناء الهيكل المعتمد</button><button class="btn g" onclick="window.print()">طباعة</button><button class="btn r" onclick="orgReset()">مسح الهيكل والبدء من جديد</button></div>`;
+const tb=`<div class="noprint" style="margin-bottom:12px;display:flex;gap:6px;flex-wrap:wrap">${[['chart','شجرة (مخطط)'],['sec','قطاعات'],['mat','مصفوفة'],['list','قائمة وتعديل']].map(([k,l])=>`<button class="btn ${v===k?'':'g'}" onclick="_ov2='${k}';orgV()">${l}</button>`).join('')}<button class="btn" onclick="orgAdd('')" style="background:#1d8a4e">+ إضافة عقدة</button><button class="btn" onclick="orgSeed()" style="background:#0b6b8f">بناء الهيكل المعتمد</button>${orgBak()?`<button class="btn g" onclick="orgRestore()">↩ استرجاع الهيكل القديم</button>`:''}<button class="btn g" onclick="window.print()">طباعة</button><button class="btn r" onclick="orgReset()">مسح الهيكل والبدء من جديد</button></div>`;
 const chair=`<div class="nd chair"><b>${esc(c.title)}</b><div>${esc(c.name||'—')}</div><div class="noprint">${lnk('chairEdit()','✎ تعديل')}${lnk("orgAdd('')",'＋')}</div></div>`;
 const empty=rt.length?'':'<p class="mut">الهيكل فاضي. اضغط «+ إضافة عقدة» لإضافة أول قطاع أو إدارة.</p>';
 const body=v==='chart'?`<div class="oc"><ul><li>${chair}${rt.length?`<ul>${rt.map(ocNode2).join('')}</ul>`:''}</li></ul></div>${empty}`:v==='sec'?`<div style="text-align:center;margin-bottom:14px">${chair}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">${rt.map(secCard).join('')}</div>${empty}`:v==='mat'?matBody():`<div style="margin-bottom:10px">${chair}</div><ul class="tree">${rt.map(lstNode).join('')}</ul>${empty}`;
