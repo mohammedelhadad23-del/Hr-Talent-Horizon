@@ -20,7 +20,7 @@ const yOf=m=>String(m&&m.date||today).slice(0,4);
 const S=()=>window._dm||(window._dm={v:'list',q:'',yr:'',id:null,f:null});
 
 /* ===== الأنواع ===== */
-function blank(type){return{id:null,type:type||TYPES[0],no:'',ref:'',date:today,emp:'',job:'',dept:'',to:'',from:'إدارة الموارد البشرية',cc:'',subject:'',level:'',points:'',body:'',st:'مسودة',start:''}}
+function blank(type){return{id:null,type:type||TYPES[0],no:'',ref:'',date:today,emp:'',job:'',dept:'',to:'',from:'إدارة الموارد البشرية',cc:'',subject:'',level:'',points:'',body:'',st:'مسودة',start:'',scan:null}}
 function nextNo(type,date){const y=String(date||today).slice(0,4),L=memos().filter(m=>m.type===type&&yOf(m)===y);let mx=0;L.forEach(m=>{const n=parseInt(String(m.no||'').replace(/\D/g,''),10);if(n>mx)mx=n});return String(mx+1)}
 function autoRef(m){const pre={'قرار إداري':'ق','مذكرة داخلية':'م','خطاب':'خ','إنذار':'إن','إخطار جزاء':'ج','تكليف بمهمة':'ت','إفادة / شهادة':'إف','خطاب ترحيب':'تر','شكر وتقدير':'ش'}[m.type]||'و';return pre+'/'+yOf(m)+'/'+String(m.no||'').padStart(3,'0')}
 
@@ -135,7 +135,7 @@ function css(){
 #dcPv.on{display:block}
 #dcPv .dc-bar{position:sticky;top:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#0f172a;color:#fff;z-index:2;font-size:13px}
 #dcPv .dc-bar .sp{margin-inline-start:auto}
-#dcPv .dc-wrap{padding:20px 10px 40px;display:flex;justify-content:center}
+#dcPv .dc-wrap{padding:20px 10px 40px;display:flex;justify-content:center;flex-wrap:wrap;gap:18px}
 .dc-sheet{width:210mm;min-height:297mm;background:#fff;color:#111;position:relative;box-shadow:0 14px 46px #000a;background-repeat:no-repeat;background-position:top center;background-size:210mm 297mm;transform-origin:top center;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:'Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.95}
 .dc-sheet .dc-inner{position:relative;z-index:1}
 .dc-sheet .dc-top{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:#333;margin-bottom:18px}
@@ -152,6 +152,16 @@ function css(){
 .dc-ack .ln{flex:1;border-bottom:1px dotted #94a3b8;height:16px}
 .dc-thumb{border:1px solid var(--line);border-radius:10px;overflow:hidden;max-width:100%;background:#fff}
 .dc-thumb img{display:block;width:100%;max-width:520px;height:auto}
+.dc-scanprev{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dc-scanprev img{max-width:150px;max-height:190px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.dc-sheet .dc-two{display:flex;gap:5mm;align-items:flex-start}
+.dc-sheet .dc-two>.dc-txt{flex:1 1 0;min-width:0}
+.dc-sheet .dc-two>.dc-scan{flex:0 0 45%}
+.dc-scan{border:1px solid #d8dbe6;border-radius:6px;padding:3px;background:#fff}
+.dc-scan img{display:block;width:100%;height:auto;max-height:150mm;object-fit:contain;margin:0 0 3px}
+.dc-scan .cap{font-size:10.5px;color:#64748b;text-align:center;padding:1px 0 2px}
+.dc-sheet.dc-scanpage{display:block;padding:6mm;box-sizing:border-box;text-align:center}
+.dc-sheet.dc-scanpage img{display:block;margin:0 auto;width:auto;height:285mm;max-width:198mm;object-fit:contain}
 @media print{
  @page dcmemo{size:A4 portrait;margin:0}
  body>*:not(#dcPv){display:none!important}
@@ -194,35 +204,60 @@ async function pdfFirstPage(f){
  const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
  await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c;
 }
+async function pdfPages(f,max){
+ const lib=await loadPdfJs(),buf=await f.arrayBuffer(),pdf=await lib.getDocument({data:buf}).promise;
+ const n=Math.min(pdf.numPages,max||4),out=[];
+ for(let i=1;i<=n;i++){
+  const p=await pdf.getPage(i),vp0=p.getViewport({scale:1}),scale=Math.min(2.2,1700/vp0.width),vp=p.getViewport({scale});
+  const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+  await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;out.push(c);
+ }
+ return{pages:out,total:pdf.numPages};
+}
+/* صور السكان المحفوظة مع المستند (صفحة أو أكتر) */
+async function scanURLs(m){
+ const s=m&&m.scan;if(!s||!Array.isArray(s.pages))return[];
+ const out=[];
+ for(const p of s.pages){let u='';if(p&&p.data)u=p.data;else if(p&&p.fid&&window.fbFile){try{u=await window.fbFile(p)||''}catch(e){u=''}}if(u)out.push(u)}
+ return out;
+}
 
 /* ===== المعاينة والطباعة ===== */
-function sheetHTML(m,url){
+function sheetHTML(m,url,scans){
  const d=buildDoc(m),L=LH(),pad=`padding:${+L.mt||42}mm ${+L.mr||18}mm ${+L.mb||30}mm ${+L.ml||18}mm`;
  const bg=url?` style="background-image:url('${url}')"`:'';
+ const sc=Array.isArray(scans)?scans:[];
+ const pose=(m.scan&&m.scan.pose)||'beside';
+ const two=sc.length&&pose==='beside';
  const meta=d.meta.length?`<div class="dc-meta">${d.meta.map(([k,v])=>`<div><b>${E(k)}</b><span>${String(v).indexOf('/')>=0?R(v):E(v)}</span></div>`).join('')}</div>`:'';
  const top=url?'':`<div class="dc-top"><span>${E(d.company)}</span><span>${R(m.ref||autoRef(m))}</span></div>`;
- return `<div class="dc-sheet"${bg}><div class="dc-inner" style="${pad};font-size:${+L.fs||15}px">
-  ${top}
+ const txt=`${top}
   <h1>${E(d.title)}</h1>${d.sub?`<div class="dc-sub">${E(d.sub)}</div>`:''}
   ${meta}
   ${d.paras.map(p=>`<p>${E(p)}</p>`).join('')}
   ${d.ack?`<div class="dc-ack"><span>${E(d.ack)}:</span><span class="ln"></span></div>`:''}
   <div class="dc-sig"><div><div class="nm">${E(d.sig.name||'')}</div><div>${E(d.sig.title||'')}</div></div><div class="stamp">الختم</div></div>
-  <div class="dc-foot"><span>${E(d.company)}</span><span>${E(m.type||'')} — ${R(m.ref||autoRef(m))}</span></div>
- </div></div>`;
+  <div class="dc-foot"><span>${E(d.company)}</span><span>${E(m.type||'')} — ${R(m.ref||autoRef(m))}</span></div>`;
+ const scanCol=two?`<div class="dc-scan">${sc.map(u=>`<img src="${u}" alt="سكان المستند">`).join('')}<div class="cap">صورة المستند الموقّع — ${E(m.ref||autoRef(m))}</div></div>`:'';
+ const inner=two?`<div class="dc-txt">${txt}</div>${scanCol}`:txt;
+ const more=(sc.length&&pose==='page')?sc.map(u=>`<div class="dc-sheet dc-scanpage"><img src="${u}" alt="سكان المستند"></div>`).join(''):'';
+ return `<div class="dc-sheet"${bg}><div class="dc-inner${two?' dc-two':''}" style="${pad};font-size:${+L.fs||15}px">${inner}</div></div>`+more;
 }
 async function openPrev(m){
  css();
  const url=await lhURL();
+ const pose=(m.scan&&m.scan.pose)||'beside';
+ const scans=pose==='none'?[]:await scanURLs(m);
  let o=document.getElementById('dcPv');
  if(!o){o=document.createElement('div');o.id='dcPv';document.body.appendChild(o)}
- o.innerHTML=`<div class="dc-bar"><b>معاينة الطباعة — A4</b><span class="mut" style="color:#cbd5e1">${LH().fid||LH().data?'الترويسة مفعّلة':'مفيش ترويسة مرفوعة — تقدر ترفعها من «ترويسة الشركة»'}</span><span class="sp"></span><button class="btn" onclick="window.print()">🖨 طباعة / PDF</button><button class="btn g" onclick="dcClose()">إغلاق</button></div><div class="dc-wrap">${sheetHTML(m,url)}</div>`;
+ const scNote=scans.length?`<span style="color:#93c5fd">📎 سكان مرفق (${scans.length} صفحة) — ${pose==='page'?'في صفحة بعد القرار':'جنب نص القرار'}</span>`:'';
+ o.innerHTML=`<div class="dc-bar"><b>معاينة الطباعة — A4</b><span class="mut" style="color:#cbd5e1">${LH().fid||LH().data?'الترويسة مفعّلة':'مفيش ترويسة مرفوعة — تقدر ترفعها من «ترويسة الشركة»'}</span>${scNote}<span class="sp"></span><button class="btn" onclick="window.print()">🖨 طباعة / PDF</button><button class="btn g" onclick="dcClose()">إغلاق</button></div><div class="dc-wrap">${sheetHTML(m,url,scans)}</div>`;
  o.classList.add('on');document.body.style.overflow='hidden';
  fit();window.addEventListener('resize',fit);
 }
-function fit(){const o=document.getElementById('dcPv');if(!o)return;const sh=o.querySelector('.dc-sheet');if(!sh)return;
- const avail=o.clientWidth-40,sc=Math.min(1,avail/794);sh.style.transform='scale('+sc.toFixed(4)+')';
- sh.style.marginBottom=(-(1-sc)*sh.offsetHeight)+'px';}
+function fit(){const o=document.getElementById('dcPv');if(!o)return;const shs=[...o.querySelectorAll('.dc-sheet')];if(!shs.length)return;
+ const avail=o.clientWidth-40,sc=Math.min(1,avail/794);
+ shs.forEach(sh=>{sh.style.transform='scale('+sc.toFixed(4)+')';sh.style.marginBottom=(-(1-sc)*sh.offsetHeight)+'px'});}
 window.dcClose=()=>{const o=document.getElementById('dcPv');if(o){o.classList.remove('on');o.innerHTML=''}document.body.style.overflow='';window.removeEventListener('resize',fit)};
 
 /* ===== القائمة ===== */
@@ -244,7 +279,7 @@ function listV(){
   <label>بحث (موضوع، موظف، نص، رقم)<input id="df_q" value="${E(s.q||'')}" placeholder="اكتب كلمة..." oninput="_dm.q=this.value;dmSearch()"></label>
  </div></form></div>
  <div class="box"><div class="tw"><table><tr><th>النوع</th><th>الرقم</th><th>التاريخ</th><th>الموضوع</th><th>الموظف / الجهة</th><th>الحالة</th><th class="noprint"></th></tr>
- ${L.length?L.map(m=>`<tr><td><span class="tag">${E(m.type||'')}</span></td><td>${E(m.no||'—')}</td><td>${E(m.date||'')}</td><td style="white-space:normal;min-width:200px">${E(m.subject||'(بدون موضوع)')}</td><td>${E(m.emp||m.to||'—')}</td><td><span class="tag ${m.st==='معتمد'?'':'w'}">${E(m.st||'مسودة')}</span></td>
+ ${L.length?L.map(m=>`<tr><td><span class="tag">${E(m.type||'')}</span>${(m.scan&&Array.isArray(m.scan.pages)&&m.scan.pages.length)?` <span title="فيه سكان مرفق">📎</span>`:''}</td><td>${E(m.no||'—')}</td><td>${E(m.date||'')}</td><td style="white-space:normal;min-width:200px">${E(m.subject||'(بدون موضوع)')}</td><td>${E(m.emp||m.to||'—')}</td><td><span class="tag ${m.st==='معتمد'?'':'w'}">${E(m.st||'مسودة')}</span></td>
   <td class="noprint"><button class="btn s" onclick="dmShow('${m.id}')">عرض / طباعة</button>${ed?`<button class="btn s g" onclick="dmEdit('${m.id}')">تعديل</button><button class="btn s r" onclick="dmDel('${m.id}')">حذف</button>`:''}</td></tr>`).join(''):`<tr><td colspan="7" class="mut">لا توجد قرارات أو مذكرات ${yr?'في سنة '+E(yr):''}${q?'مطابقة للبحث':''}. ${ed?'اضغط «+ قرار / مذكرة جديدة» واكتب اللي انت عايزه، والبرنامج يطلعلك الصيغة الرسمية جاهزة للطباعة.':''}</td></tr>`}
  </table></div>
  <p class="mut" style="margin-top:10px">${all.length?Object.keys(cnt).map(k=>E(k)+': '+cnt[k]).join(' — ')+' (الإجمالي '+all.length+')':'لسه مفيش مستندات محفوظة.'}</p></div>`;
@@ -292,11 +327,60 @@ function formV(){
  </div>
  <div class="dc-w"><span>اكتب اللي انت عايزه بكلامك (كل سطر = نقطة أو مادة)</span><textarea id="df_points" style="height:140px" oninput="_dm.f.points=this.value" placeholder="مثال:&#10;ترقية السيد/ محمد إلى وظيفة مدير إدارة بدرجة أخصائي أول&#10;زيادة الراتب الأساسي بنسبة 15% اعتبارًا من أول الشهر القادم">${E(m.points||'')}</textarea></div>
  <div class="dc-w"><span>النص النهائي (تعدّله براحتك قبل الطباعة)</span><textarea id="df_body" style="height:280px" oninput="_dm.f.body=this.value">${E(m.body||'')}</textarea></div>
+ ${scanV(m)}
  </form>
  <p class="mut">«توليد الصياغة من القالب» بيكتب النص الرسمي من النقاط اللي كتبتها. لو ركّبت مفتاح الذكاء الاصطناعي، «تحسين بالذكاء الاصطناعي» بيعيد الصياغة بصيغة أقوى، والاتنين اختياريين — البرنامج شغال من غير نت.</p>
  ${!aiKey()?`<div class="dc-note">الذكاء الاصطناعي مش مفعّل. لو عايزه: <a href="#" onclick="_dm.v='ai';render();return false">إعداد المفتاح في دقيقة</a> (اختياري).</div>`:''}
  </div>`;
+ scanFill(m);
 }
+/* ===== سكان المستند (القرار / المذكرة) ===== */
+function scanV(m){
+ const s=(m.scan&&Array.isArray(m.scan.pages)&&m.scan.pages.length)?m.scan:null;
+ const pose=(m.scan&&m.scan.pose)||'beside';
+ return `<div class="dc-w"><span>سكان القرار / المذكرة الموقّع (اختياري — صورة أو PDF)</span>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+  <label class="btn" style="flex-direction:row;cursor:pointer">📎 إرفاق سكان<input type="file" hidden accept="image/*,.pdf" multiple onchange="dmPickScan(this)"></label>
+  ${s?`<label style="flex:0 1 300px">مكان السكان في الطباعة<select onchange="_dm.f.scan.pose=this.value"><option value="beside" ${pose==='beside'?'selected':''}>جنب نص القرار في نفس الصفحة</option><option value="page" ${pose==='page'?'selected':''}>في صفحة لوحدها بعد القرار</option><option value="none" ${pose==='none'?'selected':''}>من غير سكان في الطباعة</option></select></label>
+  <button class="btn g" onclick="dmPrev()">👁 معاينة بالطباعة</button>
+  <button class="btn r" onclick="dmDelScan()">حذف السكان</button>`:''}
+ </div>
+ <div id="scMsg" class="mut" style="margin-top:6px">${s?('مرفق '+s.pages.length+' صفحة'+(s.name?' — '+E(s.name):'')):'مفيش سكان مرفق. لو القرار موقّع ومختوم على ورق، صوّره أو اعمله PDF وارفعه هنا — هيطلع مع القرار في نفس الورقة وقت الطباعة.'}</div>
+ <div class="dc-scanprev" id="scPrev"></div></div>`;
+}
+async function scanFill(m){
+ const box=document.getElementById('scPrev');if(!box||!m||!m.scan)return;
+ const us=await scanURLs(m);if(!us.length)return;
+ box.innerHTML=us.map((u,i)=>`<img src="${u}" alt="سكان ${i+1}">`).join('');
+}
+window.dmPickScan=async input=>{
+ const fs=[...((input&&input.files)||[])];if(!fs.length)return;
+ const m=S().f;if(!m)return;
+ const msg=document.getElementById('scMsg');const say=t=>{if(msg)msg.textContent=t};
+ m.scan=(m.scan&&Array.isArray(m.scan.pages))?m.scan:{pose:'beside',pages:[]};
+ let left=8-m.scan.pages.length;
+ for(const f of fs){
+  if(left<=0){say('الحد الأقصى 8 صفحات سكان للمستند الواحد.');break}
+  if(f.size>12e6){say('الملف '+f.name+' كبير ('+Math.round(f.size/1048576)+' ميجا). خليه أقل من 12 ميجا.');continue}
+  say('جارٍ تجهيز '+f.name+'...');
+  try{
+   if(/pdf$/i.test(f.name)||f.type==='application/pdf'){
+    const r=await pdfPages(f,left);
+    r.pages.forEach(c=>m.scan.pages.push({name:f.name,data:c.toDataURL('image/jpeg',0.84)}));
+    if(r.total>r.pages.length)say('ملف الـPDF فيه '+r.total+' صفحة — اتاخد أول '+r.pages.length+' صفحة بس.');
+   }else{
+    const src=await readAsDataURL(f),im=await imgFromSrc(src),c=canvasShot(im);
+    m.scan.pages.push({name:f.name,data:c.toDataURL('image/jpeg',0.84)});
+   }
+   left=8-m.scan.pages.length;
+  }catch(e){say(e&&e.message==='pdfjs'?'مش قادر أحمّل قارئ PDF من الإنترنت. حوّل السكان لصورة JPG وارفعه.':'مش قادر أقرأ الملف '+f.name+'. جرّب صورة JPG أو PNG.')}
+ }
+ input.value='';
+ if(!m.scan.pages.length)m.scan=null;
+ render();
+ toastMsg(m.scan?'تم إرفاق السكان — هيظهر مع القرار في المعاينة والطباعة':'مفيش سكان اتضاف');
+};
+window.dmDelScan=()=>{const m=S().f;if(!m)return;if(!confirm('حذف سكان المستند؟'))return;m.scan=null;render();toastMsg('تم حذف السكان')};
 window.dmType=t=>{const m=S().f;if(!m)return;m.type=t;if(!m.id){m.no=nextNo(t,m.date)}m.ref=autoRef(m);render()};
 window.dmRef=()=>{const m=S().f;if(!m)return;m.ref=autoRef(m);const e=document.getElementById('df_ref');if(e)e.value=m.ref};
 window.dmPickEmp=n=>{const m=S().f;if(!m)return;m.emp=n;const e=(D.emp||[]).find(x=>x.name===n);if(e){m.job=e.title||'';m.dept=e.dept||'';if(!m.start)m.start=e.start||''}render()};
