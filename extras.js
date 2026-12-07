@@ -1,5 +1,5 @@
 ;(function(){['import.js','hrimport.js'].forEach(function(f){try{if(document.querySelector('script[src="'+f+'"]'))return;var s=document.createElement('script');s.src=f;s.async=false;document.body.appendChild(s)}catch(e){}})})();/* HR Talent Horizon v2.0: التقارير، العهد، الإعلانات، البحث السريع، المناسبات */
-const APP_VERSION='2.15.0',APP_DATE='2026-12-07';
+const APP_VERSION='2.16.0',APP_DATE='2026-12-07';
 (function(){
 const E=s=>esc(s);
 const CHANGES=['القرارات والمذكرات بقت محفوظة في مكانها المستقل بدل ما تكون جوه الإعدادات العامة، فمش أي حساب موظف يقدر يقرا نص القرار — ولما تحذف قرار أو تشيل السكان المرفق بيه صور السكان بتتشال معاه','لما تحذف قرار أو مذكرة، أو تشيل السكان المرفق بيها، صور السكان بتتشال من السحابة معاها بدل ما تفضل متخزنة — وكذلك مرفقات الترويسة لما تتشال','سكان القرار / المذكرة: ترفع صورة أو PDF للمستند الموقّع والمختوم، وتختار يطلع جنب نص القرار في نفس الورقة أو في صفحة لوحدها بعده، ويظهر في المعاينة والطباعة على الترويسة','شجرة الهيكل التنظيمي بقت بتتظبط على عرض الشاشة وتلف المستويات الواسعة تحت بعضها — الشجرة كلها باينة من غير سحب أفقي، والقائمة والتعديل زي ما هي','بناء الهيكل المعتمد: بيوريك قبل التنفيذ عدد العقد اللي هتتضاف واللي هتتحدّث واللي هتتمسح بأسمائها، وبيحفظ نسخة من الهيكل القديم مع زرار «استرجاع الهيكل القديم» — وبيحافظ على العقد الموجودة بنفس معرّفاتها فربط الموظفين مايتأثرش','صلاحية مدير النظام بقت كاملة (تعديل وحذف) — زرار «بناء الهيكل المعتمد» كان بيقول «ليس لديك صلاحية: الحذف من الهيكل التنظيمي» لأنه كان بيتحسب صلاحية تعديل بس، وزرار بناء الهيكل بيعيد استخدام العقد الموجودة بدل ما يمسحها كلها','إضافة موظف بقت تبويب مستقل بره شؤون العاملين، وشؤون العاملين بقت جدول العاملين بس','الاستيراد بقى بيطابق الأعمدة بأسمائها بعد توحيد الإملاء العربي (بصمه/بصمة، اداره/إدارة، مسافات وشرطات زيادة) بدل المطابقة الحرفية، وبيعرض جدول مطابقة الأعمدة قبل الحفظ، ومبيحفظش خالص لو عمود الاسم مش موجود','الاستيراد بيمسك السجلات القديمة اللي اتسجلت غلط (الاسم في خانة رقم البصمة أو الكود) ويصلّحها بدل ما يكررها','شاشة شؤون العاملين: الاسم كان بيتكتب فوق خانة رقم البصمة في الجدول — اتصلّح','قالب المرتبات الفاضي: عمود تاريخ التعيين بعد القسم، والبرنامج بيقراه عند الرفع (تاريخ أو نص)، وملفات القالب القديمة بتفضل شغالة','قالب المرتبات الفاضي بقى بأعمدة صاحب العمل: رقم الوظيفي، رقم البصمة، الاسم، الوظيفة، القسم، الراتب التأميني، البدلات، الحافز، الأجر الشامل، استقطاع تأمين طبي خاص، استقطاع تأمين الأسرة، بدل الانتقال — والأجر الشامل = التأميني + البدلات + الحافز، وبدل الانتقال بيتضاف على الصافي بره الأجر الشامل','القرارات الإدارية والمذكرات: جدول بفلتر السنوات وبحث، وصياغة رسمية جاهزة للطباعة من قالب أو بالذكاء الاصطناعي، وطباعة على ترويسة الشركة (صورة أو PDF) بمقاس A4','لوحة تحليلات البيانات: فلاتر (الفترة، الإدارة، التعاقد، النوع)، مؤشرات مع مقارنة بالفترة السابقة، ورسوم تفاعلية (اتجاه العاملين، تعيينات ومغادرات، حضور يومي، خريطة حرارية، أجور، أداء)، والضغط على أي رسم يصفّي البيانات','حالة الاستخدام في الإعدادات (القراءات والكتابة والتخزين مقابل حدود Firebase المجانية) وخيارات شكل وموضع التابات','الإجازات الرسمية: تُسجل مرة وتسري على كل الموظفين ولا تُحسب غيابًا في الحضور والمرتبات ولا من رصيد الإجازة السنوية','تقارير وتحليلات (تركيبة العاملين، دوران العمل، التكلفة، الإجازات، الحضور، التدريب، القانونية، الأداء) مع تصدير Excel','سجل العهد والأصول (تسليم واستلام العهدة لكل موظف)','لوحة إعلانات داخلية تظهر في لوحة التحكم','بحث سريع عن الموظفين من القائمة الجانبية','مناسبات قادمة: أعياد الميلاد وسنوات الخدمة','تصميم جديد: أيقونات، بطاقات ملونة، رسوم بيانية، وشريط جانبي أوضح'];
@@ -19,6 +19,57 @@ const LOOK=()=>{try{return Object.assign({shape:'pill',pos:'side'},JSON.parse(lo
 window.applyLook=()=>{const l=LOOK();document.body.dataset.navs=l.shape;document.body.dataset.navp=l.pos};
 window.setLook=(k,v)=>{const l=LOOK();l[k]=v;localStorage.setItem(LK,JSON.stringify(l));applyLook();nav();render()};
 applyLook();
+
+/* ===== 2.16.0: المظهر (خط + لون الصفحة + لون النص) — إعداد لكل جهاز ===== */
+const SKINK='hr_skin_v1';
+const SKIN_BGS=[['#ffffff','أبيض'],['#fdf8ee','عاجي'],['#f2f4f8','رمادي فاتح'],['#eaf1fb','أزرق فاتح'],['#eaf6ee','أخضر فاتح'],['#f0eefb','بنفسجي فاتح'],['#fdeff3','وردي فاتح']];
+const SKIN_INKS=[['#1b2437','كحلي (الافتراضي)'],['#111827','أسود'],['#374151','رمادي داكن'],['#4a3728','بني داكن'],['#14532d','أخضر داكن'],['#5b1f2b','نبيتي']];
+const SKIN_FONTS=[['','النظام الافتراضي (Cairo/Tahoma)'],["'Segoe UI',Tahoma,Arial,sans-serif",'سيجو'],['Tahoma,Arial,sans-serif','تاهوما'],['Arial,Helvetica,sans-serif','أريال'],["'Dubai','Segoe UI',Tahoma,sans-serif",'دبي'],["'Sakkal Majalla','Traditional Arabic',Tahoma,serif",'سكّل مجلة']];
+const skinHex=h=>{h=String(h||'').replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16)||0;return[(n>>16)&255,(n>>8)&255,n&255]};
+const skinLum=c=>{const f=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f(c[0])+0.7152*f(c[1])+0.0722*f(c[2])};
+window.skinRatio=(a,b)=>{const la=skinLum(skinHex(a)),lb=skinLum(skinHex(b));return (Math.max(la,lb)+0.05)/(Math.min(la,lb)+0.05)};
+const skinMix=(a,b,t)=>{const A=skinHex(a),B=skinHex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const skinDerive=(bg,ink)=>{const card=skinMix(bg,'#ffffff',0.6);
+ let mut=skinMix(ink,card,0.5),n=0;while(skinRatio(mut,card)<4.5&&n<25){n++;mut=skinMix(ink,card,0.5+n*0.02)}
+ return {card,mut:skinRatio(mut,card)>=4.5?mut:ink,line:skinMix(ink,card,0.16),accb:skinMix(ink,card,0.07)}};
+window.skinLoad=()=>{try{const t=JSON.parse(localStorage.getItem(SKINK)||'null');if(t&&t.bg&&t.ink)return t}catch(e){}return null};
+window.skinApply=t=>{const R=document.documentElement,B=document.body;
+ if(!t||!t.bg||!t.ink){R.removeAttribute('data-theme');['--bg','--card','--ink','--mut','--line','--accb'].forEach(k=>R.style.removeProperty(k));B.style.fontFamily='';B.style.backgroundImage='';return}
+ const d=skinDerive(t.bg,t.ink);
+ R.setAttribute('data-theme','light');
+ R.style.setProperty('--bg',t.bg);R.style.setProperty('--card',d.card);R.style.setProperty('--ink',t.ink);
+ R.style.setProperty('--mut',d.mut);R.style.setProperty('--line',d.line);R.style.setProperty('--accb',d.accb);
+ B.style.backgroundImage='none';B.style.fontFamily=t.font||'';
+};
+window.skinPick=(k,v)=>{const d=window._sk||skinLoad()||{bg:'#f2f4f8',ink:'#1b2437',font:''};d[k]=v;window._sk=d;skinApply(d);render()};
+window.skinSave=()=>{const d=window._sk||skinLoad();if(!d)return;
+ const r=skinRatio(d.bg,d.ink);
+ if(r<4.5){alert('التباين بين لون النص ولون الصفحة ضعيف ('+r.toFixed(2)+':1). اختار لون نص أغمق أو خلفية أفتح.');return}
+ try{localStorage.setItem(SKINK,JSON.stringify(d))}catch(e){alert('مش قادر أحفظ المظهر على الجهاز ده.');return}
+ skinApply(d);window._sk=null;render()};
+window.skinReset=()=>{if(!confirm('إرجاع المظهر الافتراضي؟'))return;try{localStorage.removeItem(SKINK)}catch(e){}window._sk=null;skinApply(null);render()};
+window.themeBox=()=>{const saved=skinLoad(),d=window._sk||saved||{bg:'#f2f4f8',ink:'#1b2437',font:''};
+ const r=skinRatio(d.bg,d.ink),ok=r>=4.5,dd=skinDerive(d.bg,d.ink);
+ const sw=(k,list)=>list.map(([v,l])=>`<button class="btn ${d[k]===v?'':'g'}" onclick="skinPick('${k}','${v}')" style="margin:0 4px 6px 0">${k==='font'?'':`<i style="display:inline-block;width:13px;height:13px;border-radius:4px;border:1px solid #0003;background:${v};vertical-align:-2px;margin-inline-end:6px"></i>`}${l}</button>`).join('');
+ const fst=d.font?'font-family:'+d.font:'';
+ return `<div class="box"><h3>المظهر</h3>
+ <p class="mut">التحكم ده على الجهاز ده بس. الطباعة دايمًا ورق أبيض ونص أسود مهما اختارت.</p>
+ <p><b>الخط</b></p><p>${sw('font',SKIN_FONTS)}</p>
+ <p><b>لون الصفحة</b></p><p>${sw('bg',SKIN_BGS)}</p>
+ <p><b>لون النص</b></p><p>${sw('ink',SKIN_INKS)}</p>
+ <div style="margin:14px 0;padding:16px;border-radius:12px;border:1px solid ${dd.line};background:${d.bg};color:${d.ink};${fst}">
+  <div style="font-size:19px;font-weight:800;margin-bottom:6px">معاينة المظهر</div>
+  <div style="font-size:13.5px;line-height:1.7">ده شكل النص العادي في البرنامج. جدول العاملين والمذكرات والقرارات هيطلعوا بنفس الشكل.</div>
+  <div style="font-size:12.5px;margin-top:6px;color:${dd.mut}">وده النص الرمادي (المسؤول: محمود سمير | العاملون: ٢ / ٤٠).</div>
+  <div style="margin-top:10px"><span style="display:inline-block;padding:6px 12px;border-radius:8px;background:#4f46e5;color:#fff;font-size:12.5px">زر تجريبي</span> <span style="display:inline-block;padding:5px 10px;border:1px solid ${dd.line};border-radius:8px;font-size:12px">إدارة</span></div>
+ </div>
+ <div style="margin-bottom:10px;padding:10px 12px;border-radius:10px;${ok?'background:#16a34a1a;border:1px solid #16a34a55;color:#15803d':'background:#dc26261a;border:1px solid #dc262655;color:#b91c1c'}">
+ ${ok?`التباين بين النص والخلفية: <b>${r.toFixed(2)}:1</b> — مقروء (الحد الأدنى 4.5:1).`:`<b>⚠️ التباين ضعيف: ${r.toFixed(2)}:1</b> — النص ممكن يكون مش مقروء. اختار لون نص أغمق أو خلفية أفتح، والحفظ متوقف لحد ما توصل 4.5:1.`}
+ </div>
+ <p><button class="btn" ${ok?'':'disabled style="opacity:.45;cursor:not-allowed"'} onclick="skinSave()">حفظ</button> <button class="btn g" onclick="skinReset()">إرجاع الافتراضي</button></p>
+ ${saved?'<p class="mut">فيه مظهر محفوظ على الجهاز ده.</p>':'<p class="mut">مفيش مظهر محفوظ — البرنامج على الشكل الافتراضي.</p>'}
+ </div>`};
+skinApply(skinLoad());
 const pacDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date());
 function useLoad(){let u;try{u=JSON.parse(localStorage.getItem(UK)||'{}')}catch(e){u={}}if(!u.days)u.days={};return u}
 function useAdd(f,n){if(!(n>0))return;const u=useLoad(),d=pacDay(),x=u.days[d]||(u.days[d]={r:0,w:0,d:0});x[f]+=n;
