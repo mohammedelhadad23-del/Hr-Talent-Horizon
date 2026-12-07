@@ -3,8 +3,8 @@ import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins'];
-const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','dec','decLH'];
+const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec'];
+const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
 const MODS=[['dash','لوحة التحكم'],['emp','شؤون العاملين'],['rec','التوظيف'],['att','الحضور والانصراف'],['payroll','المرتبات'],['lv','الإجازات'],['perf','تقييم الأداء'],['trn','التدريب'],['dept','الهيكل التنظيمي'],['ben','التأمينات والمزايا'],['leg','الشؤون القانونية']];
 const MODOF={dash:'dash',emp:'emp',efile:'emp',empadd:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv',memo:'leg'};
 const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص',employee:'موظف (تسجيل حضور ذاتي فقط)'};
@@ -16,7 +16,11 @@ const PRE={hr:all('full'),viewer:all('view'),
  payroll:{...all('none'),payroll:'full'},
  attendance:{...all('none'),att:'full',lv:'full'},
  personnel:{...all('none'),emp:'full',ben:'full',leg:'edit'}};
-const COLMOD={emp:'emp',rec:'rec',jobs:'rec',att:'att',shifts:'att',lv:'lv',perf:'perf',trn:'trn',dept:'dept',leg:'leg',ben:'ben',ins:'ben',pols:'payroll'};
+const COLMOD={emp:'emp',rec:'rec',jobs:'rec',att:'att',shifts:'att',lv:'lv',perf:'perf',trn:'trn',dept:'dept',leg:'leg',ben:'ben',ins:'ben',pols:'payroll',dec:'leg'};
+// موديول كل مفتاح إعدادات ممكن يشيل ملف مرفق (لازم يطابق modOfSet في قواعد Firestore)
+const MODOF_SET={decLH:'leg',offerTpl:'rec'};
+// وضع الرجوع: القرارات جوه الإعدادات (زي 2.11.5) بدل مجموعة hr_dec
+const DECLEG=()=>{try{const D=APPX().D();return !!(D&&D.cfg&&D.cfg.decLegacy)}catch(e){return false}};
 const modName=m=>(MODS.find(x=>x[0]===m)||[0,m])[1];
 const CH=700000;
 
@@ -83,7 +87,7 @@ function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';
  let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{uR(s,1);const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{if(!g){g=true;done()}}));
  if(ME.role==='admin')unsubs.push(onSnapshot(collection(db,'users'),s=>{uR(s);USERS=s.docs.map(d=>({uid:d.id,...d.data()}));if(ready&&cur==='settings'&&!document.querySelector('#uf,#main input:focus'))render()},er=>console.warn('users',er.code)));
 }
-function applyCol(k,snap){const D=APPX().D();let ch=false;
+function applyCol(k,snap){if(k==='dec'&&DECLEG())return false;const D=APPX().D();let ch=false;
  snap.docChanges().forEach(c=>{const id=c.doc.id,pend=c.doc.metadata.hasPendingWrites;
   if(c.type==='removed'){if(D[k].some(x=>x.id===id)){D[k]=D[k].filter(x=>x.id!==id);ch=true}delete SNAP[k][id];return}
   let v;try{v=JSON.parse(c.doc.data().j)}catch(e){return}v.id=id;const js=cj(v),i=D[k].findIndex(x=>x.id===id);
@@ -91,7 +95,7 @@ function applyCol(k,snap){const D=APPX().D();let ch=false;
   if(i<0){D[k].push(v);ch=true}else if(cj(D[k][i])!==js){D[k][i]=v;ch=true}
   SNAP[k][id]=js});
  if(ch)D[k].sort(byO);return ch}
-function applySet(s){if(!s.exists())return false;const j=s.data().j;if(!j||j===SNAP.__s)return false;let st;try{st=JSON.parse(j)}catch(e){return false}Object.assign(APPX().D(),st);SNAP.__s=j;return true}
+function applySet(s){if(!s.exists())return false;const j=s.data().j;if(!j||j===SNAP.__s)return false;let st;try{st=JSON.parse(j)}catch(e){return false}const legacy=DECLEG();const leg=Array.isArray(st.dec)&&st.dec.length?st.dec:null;if(st.dec&&!legacy)delete st.dec;const D=APPX().D();Object.assign(D,st);SNAP.__s=j;if(leg&&!legacy){const seen=new Set((D.dec||[]).map(x=>x.id));leg.forEach(m=>{if(m&&m.id&&!seen.has(m.id)){D.dec.push(m);seen.add(m.id)}});setTimeout(()=>{try{const lv=level('leg');if(ME&&(ME.role==='admin'||lv==='edit'||lv==='full'))push()}catch(e){}},800)}return true}
 async function ready0(){const D=APPX().D();
  const empty=!D.shifts.length&&!D.emp.length&&!D.pols.length&&!D.dept.length;
  if(empty&&ME.role==='admin'){const mode=window._seed||'empty';window._seed=null;const B=mode==='local'?localD():ensureDefaults(emptyD());APPX().setD(ensureDefaults(B));seeding=true;await push();seeding=false}
@@ -104,9 +108,9 @@ function toast(on){let t=document.getElementById('fbtoast');if(!t){t=document.cr
 /* ---------- الحفظ (فرق التغييرات ثم كتابة) ---------- */
 function canEditCur(){const m=MODOF[cur];const lv=m?level(m):(ME&&ME.ed?'full':'none');return lv==='edit'||lv==='full'}
 function changes(){const D=APPX().D(),keys=new Set(),dels=new Set();let set=false;
- for(const k of KEYS){const seen=new Set();for(const r of D[k]){if(!r.id)r.id=uid();seen.add(r.id);if(SNAP[k][r.id]===undefined||cj(r)!==SNAP[k][r.id])keys.add(k)}
+ for(const k of KEYS){if(k==='dec'&&DECLEG())continue;const seen=new Set();for(const r of D[k]){if(!r.id)r.id=uid();seen.add(r.id);if(SNAP[k][r.id]===undefined||cj(r)!==SNAP[k][r.id])keys.add(k)}
   Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id)){dels.add(k);keys.add(k)}})}
- const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(SNAP.__s&&cj(st)!==SNAP.__s)set=true;
+ const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;if(SNAP.__s&&cj(st)!==SNAP.__s)set=true;
  return{keys,dels,set}}
 window.fbSave=()=>{if(!ME)return;const c=changes(),deny=[];
  c.keys.forEach(k=>{const l=level(COLMOD[k]);if(l!=='edit'&&l!=='full')deny.push('التعديل في '+modName(COLMOD[k]))});
@@ -117,16 +121,17 @@ window.fbSave=()=>{if(!ME)return;const c=changes(),deny=[];
 function revert(){const D=APPX().D();KEYS.forEach(k=>{D[k]=Object.values(SNAP[k]).map(j=>JSON.parse(j)).sort(byO)});if(SNAP.__s)Object.assign(D,JSON.parse(SNAP.__s))}
 function fail(er){console.error(er);alert('تعذر الحفظ في السحابة'+(er&&er.code==='permission-denied'?': ليس لديك صلاحية كافية':'')+'. هيتم تحديث البيانات من السيرفر.');startSync()}
 function commit(b){inflight++;setStatus();b.commit().then(()=>{},fail).finally(()=>{inflight--;setStatus()})}
-async function ext(o,mod,rec){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){const rc=(typeof v.id==='string'&&v.id)?v.id:rec;if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v,mod,rc);else await ext(v,mod,rc)}}}
-function upFile(v,mod,rec){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH),mod:mod||'leg',rec:rec||''});commit(b);uW(n);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
+async function ext(o,mod,rec,col){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){const rc=(col==='settings'||!(typeof v.id==='string'&&v.id))?rec:v.id;if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v,mod,rc,col);else await ext(v,mod,rc,col)}}}
+async function extSet(st){for(const k of Object.keys(st)){const v=st[k];if(v&&typeof v==='object')await ext({[k]:v},MODOF_SET[k]||'none',k,'settings')}}
+function upFile(v,mod,rec,col){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH),mod:mod||'none',rec:rec||'',col:col||'settings'});commit(b);uW(n);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
 async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
  try{const D=APPX().D(),ops=[];
-  for(const k of KEYS){const arr=D[k];let mx=-1;arr.forEach(r=>{if(!r.id)r.id=uid();if(typeof r._o==='number'&&r._o>mx)mx=r._o});arr.forEach(r=>{if(typeof r._o!=='number')r._o=++mx});
+  for(const k of KEYS){if(k==='dec'&&DECLEG())continue;const arr=D[k];let mx=-1;arr.forEach(r=>{if(!r.id)r.id=uid();if(typeof r._o==='number'&&r._o>mx)mx=r._o});arr.forEach(r=>{if(typeof r._o!=='number')r._o=++mx});
    const srt=[...arr].sort(byO);if(arr.some((r,i)=>r!==srt[i]))arr.forEach((r,i)=>r._o=i);
    const seen=new Set();
-   for(const r of arr){await ext(r,COLMOD[k],r.id);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
+   for(const r of arr){await ext(r,COLMOD[k],r.id,'hr_'+k);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
    Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id))ops.push({k,id,del:1})})}
-  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});await ext(st,'leg','settings');const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
+  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;await extSet(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
   for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});commit(b);uW(ops.slice(i,i+400).filter(o=>!o.del).length);uD(ops.slice(i,i+400).filter(o=>o.del).length)}
   ops.forEach(o=>{if(o.k==='settings')SNAP.__s=o.js;else if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
  catch(e){fail(e)}
@@ -139,6 +144,45 @@ window.fbFile=async f=>{if(!f||!f.fid)return null;if(FC.has(f.fid))return FC.get
  const u=ps.map(p=>p.d).join('');FC.set(f.fid,u);return u};
 
 window.fbDelFile=async f=>{if(!f||!f.fid)return;try{const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));if(!s.size)return;const b=writeBatch(db);s.docs.forEach(d=>b.delete(d.ref));commit(b);FC.delete(f.fid)}catch(e){}};
+
+window.hrMigrateFiles=async()=>{
+ if(!ME)return;if(ME.role!=='admin')return alert('ترحيل المرفقات للمدير فقط');
+ const D=APPX().D(),map=new Map();
+ const walk=(o,col,rec,mod)=>{if(!o||typeof o!=='object')return;if(typeof o.fid==='string'&&o.fid&&!map.has(o.fid))map.set(o.fid,{col,rec,mod});Object.keys(o).forEach(k=>{const v=o[k];if(v&&typeof v==='object')walk(v,col,rec,mod)})};
+ KEYS.forEach(k=>(D[k]||[]).forEach(r=>walk(r,'hr_'+k,r.id,COLMOD[k])));
+ Object.keys(MODOF_SET).forEach(k=>{if(D[k])walk(D[k],'settings',k,MODOF_SET[k])});
+ let all;try{all=await getDocs(collection(db,'files'))}catch(e){return alert('تعذر قراءة المرفقات: '+(e&&e.code||e))}
+ uR(all);
+ const byFid={};all.docs.forEach(d=>{const v=d.data();if(!v||!v.fid)return;(byFid[v.fid]=byFid[v.fid]||[]).push({ref:d.ref,v})});
+ let done=0,unknown=0;const ops=[];
+ Object.keys(byFid).forEach(fid=>{const arr=byFid[fid];if(arr.every(x=>x.v.col&&x.v.rec))return;const o=map.get(fid);if(!o){unknown++;return}
+  arr.forEach(x=>{if(!x.v.col||!x.v.rec)ops.push({ref:x.ref,o})})});
+ const files=Object.keys(byFid).length;
+ if(!ops.length)return alert('مفيش أجزاء محتاجة ترحيل.\nإجمالي الملفات: '+files+' — منها '+unknown+' ملف مش معروف صاحبه.');
+ if(!confirm('هيتم ربط '+ops.length+' جزء بسجلاتهم. مفيش حذف ومفيش تغيير في محتوى الملفات.\nإجمالي الملفات: '+files+' — غير معروف صاحبه: '+unknown+'\nمتابعة؟'))return;
+ for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(x=>b.update(x.ref,{col:x.o.col,rec:x.o.rec,mod:x.o.mod}));commit(b);done+=Math.min(400,ops.length-i)}
+ alert('تم ربط '+done+' جزء'+(unknown?(' — '+unknown+' ملف مالوش صاحب معروف'):''));
+};
+
+window.hrDecRollback=async()=>{
+ if(!ME)return;if(ME.role!=='admin')return alert('للمدير فقط');
+ const D=APPX().D(),memos=(D.dec||[]).slice();
+ if(!memos.length)return alert('مفيش قرارات محفوظة في المكان الجديد.');
+ if(!confirm('هيتم إرجاع '+memos.length+' قرار/مذكرة لمكانهم القديم جوه الإعدادات (زي الإصدار 2.11.5)، وحذف نسخهم من المكان الجديد. القرارات نفسها مش هتتمسح. متابعة؟'))return;
+ D.cfg=D.cfg||{};D.cfg.decLegacy=true;
+ try{await push()}catch(e){return alert('تعذر الحفظ: '+(e&&e.message||e))}
+ SNAP.dec={};
+ let n=0;for(const m of memos){if(!m||!m.id)continue;try{await deleteDoc(doc(db,'hr_dec',m.id));n++}catch(e){}}
+ alert('تم إرجاع '+memos.length+' قرار لمكانهم القديم'+(n?(' وحذف '+n+' نسخة من المكان الجديد'):'')+'. التطبيق بقى بيقرا القرارات من الإعدادات زي الإصدار القديم.');
+};
+window.hrDecUpgrade=async()=>{
+ if(!ME)return;if(ME.role!=='admin')return alert('للمدير فقط');
+ const D=APPX().D();if(!(D.cfg&&D.cfg.decLegacy))return alert('القرارات أصلاً في المكان الجديد.');
+ if(!confirm('هيتم ترقية القرارات للمكان الجديد تاني. متابعة؟'))return;
+ D.cfg.decLegacy=false;
+ try{await push()}catch(e){return alert('تعذر الحفظ: '+(e&&e.message||e))}
+ alert('تمت الترقية — القرارات اتنقلت للمكان الجديد.');
+};
 
 /* ---------- الصلاحيات في الواجهة ---------- */
 window.canView=k=>{if(!ME)return true;if(k==='dash')return ME.role==='admin'||!(ME.perms&&ME.perms.dash==='none');if(k==='settings')return ME.role==='admin';return level(MODOF[k]||k)!=='none'};
@@ -170,7 +214,7 @@ function bindU(){const f=$('#ufm');if(!f)return;f.onsubmit=async e=>{e.preventDe
   window._uf=null;render()}catch(er){msg.textContent=authErr(er)}}}
 window.uToggle=async id=>{const u=USERS.find(x=>x.uid===id);if(!confirm(u.active===false?'تفعيل الحساب؟':'إيقاف الحساب؟'))return;await updateDoc(doc(db,'users',id),{active:u.active===false})};
 window.uReset=async m=>{try{await sendPasswordResetEmail(auth,m);alert('تم إرسال رابط تغيير كلمة المرور إلى '+m)}catch(e){alert(authErr(e))}};
-function dataBox(){return`<div class="box"><h3>البيانات والنسخ الاحتياطي</h3><p class="mut">كل التعديلات بتتحفظ تلقائيًا في Firebase وبتظهر عند كل المستخدمين لحظيًا.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="bkExport()">⬇ نسخة احتياطية (JSON)</button><label class="btn" style="flex-direction:row;font-size:15px;color:#fff;cursor:pointer">⬆ استرجاع نسخة<input type="file" hidden accept=".json" onchange="bkImport(this)"></label><button class="btn g" onclick="bkLocal()">رفع بيانات هذا الجهاز للسحابة</button></div><p class="mut">النسخة الاحتياطية تشمل البيانات فقط، أما المرفقات (الملفات) فمحفوظة في السحابة ولا تدخل الملف. «استرجاع نسخة» و«رفع بيانات الجهاز» بيستبدلوا بيانات السحابة بالكامل، وأي حاجة مش موجودة في النسخة هتتحذف.</p></div>`}
+function dataBox(){return`<div class="box"><h3>البيانات والنسخ الاحتياطي</h3><p class="mut">كل التعديلات بتتحفظ تلقائيًا في Firebase وبتظهر عند كل المستخدمين لحظيًا.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="bkExport()">⬇ نسخة احتياطية (JSON)</button>${ME&&ME.role==='admin'?'<button class="btn g" onclick="hrMigrateFiles()">🔗 ربط المرفقات القديمة بسجلاتها</button>':''}${ME&&ME.role==='admin'&&!(APPX().D().cfg&&APPX().D().cfg.decLegacy)?'<button class="btn g" onclick="hrDecRollback()">↩️ إرجاع القرارات لمكانها القديم</button>':''}${ME&&ME.role==='admin'&&(APPX().D().cfg&&APPX().D().cfg.decLegacy)?'<button class="btn g" onclick="hrDecUpgrade()">⬆️ ترقية القرارات للمكان الجديد</button>':''}<label class="btn" style="flex-direction:row;font-size:15px;color:#fff;cursor:pointer">⬆ استرجاع نسخة<input type="file" hidden accept=".json" onchange="bkImport(this)"></label><button class="btn g" onclick="bkLocal()">رفع بيانات هذا الجهاز للسحابة</button></div><p class="mut">النسخة الاحتياطية تشمل البيانات فقط، أما المرفقات (الملفات) فمحفوظة في السحابة ولا تدخل الملف. «استرجاع نسخة» و«رفع بيانات الجهاز» بيستبدلوا بيانات السحابة بالكامل، وأي حاجة مش موجودة في النسخة هتتحذف.</p></div>`}
 window.bkExport=()=>{const D=APPX().D(),o={};KEYS.concat(SKEYS).forEach(k=>o[k]=D[k]);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='hr-backup-'+today+'.json';document.body.appendChild(a);a.click();a.remove()};
 window.bkImport=inp=>{const f=inp.files[0];if(!f)return;if(!confirm('سيتم استبدال كل بيانات السحابة بمحتوى النسخة. متابعة؟')){inp.value='';return}const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result),D=APPX().D();KEYS.concat(SKEYS).forEach(k=>{if(o[k]!==undefined)D[k]=o[k]});ensureDefaults(D);push();alert('تم الاسترجاع وجارٍ المزامنة');render()}catch(e){alert('ملف غير صالح')}};r.readAsText(f)};
 window.bkLocal=()=>{if(!confirm('سيتم استبدال كل بيانات السحابة ببيانات هذا الجهاز. متابعة؟'))return;const L=localD(),D=APPX().D();KEYS.concat(SKEYS).forEach(k=>{D[k]=L[k]});ensureDefaults(D);push();alert('جارٍ رفع البيانات');render()};
