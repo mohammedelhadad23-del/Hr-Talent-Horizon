@@ -447,7 +447,9 @@ window.dmPickLH=async input=>{
 
 /* ===== الذكاء الاصطناعي ===== */
 const aiKey=()=>{try{return localStorage.getItem(LSAI)||''}catch(e){return ''}};
-const MODELS=['gemini-4-hydrogen','gemini-3.5-flash-lite'];
+const MODELS=['gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite'];
+const RETRY_MS=1500,RETRY_STATUS=[429,500,502,503,504];
+const BUSY=/high demand|overloaded|try again|unavailable|temporar|capacity|RESOURCE_EXHAUSTED|rate.?limit|quota|exhausted|NOT_FOUND|not found/i;
 function aiV(){
  const k=aiKey(),masked=k?k.slice(0,4)+'••••'+k.slice(-4):'';
  $('#main').innerHTML=`<div class="top"><h2>إعداد الذكاء الاصطناعي (اختياري)</h2><div class="noprint"><button class="btn g" onclick="_dm.v='list';render()">رجوع للقائمة</button></div></div>
@@ -477,23 +479,39 @@ window.dmSaveKey=()=>{const v=(document.getElementById('aiK').value||'').trim();
 window.dmDelKey=()=>{if(!confirm('حذف المفتاح من الجهاز؟'))return;try{localStorage.removeItem(LSAI)}catch(e){}render()};
 window.dmTestKey=async()=>{const v=(document.getElementById('aiK').value||'').trim()||aiKey();const msg=document.getElementById('aiMsg');
  if(!v){alert('الصق المفتاح الأول');return}msg.textContent='جارٍ الاختبار...';
- try{const t=await gemini(v,'اكتب جملة واحدة قصيرة بالعربي تقول: الاتصال شغال.');msg.textContent='✅ المفتاح شغال: '+t.slice(0,120)}catch(e){msg.textContent='❌ '+(e.message||e)}};
-async function gemini(key,prompt){
- let last='';
- for(const mdl of MODELS){
-  let r,j;
-  try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+mdl+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.35,maxOutputTokens:4096}})});j=await r.json().catch(()=>null)}catch(e){throw new Error('مش قادر أوصل لخدمة Google. اتأكد من الإنترنت.')}
-  if(r.ok){
-   const t=((j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('').trim();
-   if(t)return t;last='رد فاضي من الموديل';continue;
-  }
-  const em=(j&&j.error&&j.error.message)||('HTTP '+r.status);
-  if(/API key not valid|API_KEY_INVALID/i.test(em))throw new Error('المفتاح غير صحيح. انسخه تاني من aistudio.google.com/apikey');
-  if(/quota|RESOURCE_EXHAUSTED|rate limit/i.test(em))throw new Error('الحد المجاني اليومي خلص. جرّب بكرة أو استخدم القالب الجاهز.');
-  last=em;
-  if(r.status!==404&&r.status!==429&&r.status!==400)throw new Error(em);
+ try{const t=await gemini(v,'اكتب جملة واحدة قصيرة بالعربي تقول: الاتصال شغال.',(n,tot)=>{msg.textContent='جارٍ الاختبار... ('+n+'/'+tot+')'});msg.textContent='✅ المفتاح شغال: '+t.slice(0,120)}catch(e){msg.textContent='❌ '+(e.message||e)}};
+async function aiOnce(key,mdl,prompt){
+ let r,j;
+ try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+mdl+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.35,maxOutputTokens:4096}})});j=await r.json().catch(()=>null)}
+ catch(e){throw {net:true,msg:'مش قادر أوصل لخدمة Google. اتأكد من الإنترنت.'}}
+ if(r.ok){
+  const t=((j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('').trim();
+  if(t)return t;
+  throw {retry:true,msg:'رد فاضي من الموديل'};
  }
- throw new Error(last||'فشل الاتصال بالذكاء الاصطناعي');
+ const em=(j&&j.error&&j.error.message)||('HTTP '+r.status);
+ if(/API key not valid|API_KEY_INVALID|invalid api key|PERMISSION_DENIED/i.test(em))throw {fatal:true,msg:'المفتاح غير صحيح. انسخه تاني من aistudio.google.com/apikey'};
+ if(RETRY_STATUS.indexOf(r.status)>=0||BUSY.test(em))throw {retry:true,msg:em};
+ throw {fatal:true,msg:em};
+}
+/* بيجرّب كل الموديلات بالترتيب: لو واحد مشغول أو واقع، بينتقل للي بعده.
+   ولو كلهم فشلوا، بيستنى لحظة ويعيد الدورة مرة واحدة قبل ما يطلع رسالة خطأ. */
+async function gemini(key,prompt,onTry){
+ const total=MODELS.length*2;let n=0,net=false,last='';
+ for(let pass=0;pass<2;pass++){
+  for(const mdl of MODELS){
+   n++;if(onTry){try{onTry(n,total)}catch(e){}}
+   try{return await aiOnce(key,mdl,prompt)}
+   catch(e){
+    if(e&&e.fatal)throw new Error(e.msg);
+    if(e&&e.net)net=true;
+    last=(e&&e.msg)||String(e);
+   }
+  }
+  if(pass===0)await new Promise(r=>setTimeout(r,RETRY_MS));
+ }
+ if(net&&/مش قادر أوصل/.test(last))throw new Error('مش قادر أوصل لخدمة Google. اتأكد من الإنترنت وجرّب تاني.');
+ throw new Error('الخدمة مشغولة دلوقتي وكل الموديلات تحت ضغط. جرّب تاني بعد دقيقة، أو استخدم «توليد الصياغة من القالب» لحد ما تهدى.');
 }
 window.dmAI=async()=>{
  const m=S().f;if(!m)return;
@@ -521,7 +539,7 @@ window.dmAI=async()=>{
  String(m.points||m.body||'').trim()||'(بدون تفاصيل — اكتب صيغة عامة مناسبة)'
  ].filter(x=>x!=='').join('\n');
  try{
-  const t=await gemini(key,prompt);
+  const t=await gemini(key,prompt,(n,tot)=>{if(b)b.placeholder='جارٍ الصياغة... ('+n+'/'+tot+')'});
   m.body=t.replace(/^```[a-z]*\n?|```$/g,'').trim();
   if(b){b.value=m.body;b.placeholder=''}
   toastMsg('تم تحسين الصياغة بالذكاء الاصطناعي');
