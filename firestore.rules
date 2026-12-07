@@ -34,7 +34,6 @@ service cloud.firestore {
             && !exists(/databases/$(database)/documents/meta/init)
             && existsAfter(/databases/$(database)/documents/meta/init));
       allow update: if isAdmin();
-      // حساب مدير النظام لا يُحذف أبدًا — الحماية هنا في قاعدة البيانات نفسها، مش في الواجهة بس
       allow delete: if isAdmin() && resource.data.role != 'admin';
     }
 
@@ -53,12 +52,56 @@ service cloud.firestore {
       allow write: if canEditAny();
     }
 
-    // مرفقات (مقسمة أجزاء)
+    // مرفقات (مقسمة أجزاء) — كل جزء مربوط بالسجل اللي رافعه وبالموديول بتاعه
     match /files/{id} {
-      allow read: if canRead();
-      allow write: if canEditAny();
+      // الموديول المسؤول عن كل مجموعة
+      function modOfCol(c) {
+        return c == 'hr_emp' ? 'emp'
+             : c == 'hr_rec' || c == 'hr_jobs' ? 'rec'
+             : c == 'hr_att' || c == 'hr_shifts' ? 'att'
+             : c == 'hr_lv' ? 'lv'
+             : c == 'hr_perf' ? 'perf'
+             : c == 'hr_trn' ? 'trn'
+             : c == 'hr_dept' ? 'dept'
+             : c == 'hr_leg' || c == 'hr_dec' ? 'leg'
+             : c == 'hr_ben' || c == 'hr_ins' ? 'ben'
+             : c == 'hr_pols' ? 'payroll'
+             : 'none';
+      }
+      // مفتاح الإعدادات اللي بيشيل ملف -> الموديول المسؤول (لازم يطابق MODOF_SET في cloud.js)
+      function modOfSet(k) { return k == 'decLH' ? 'leg' : k == 'offerTpl' ? 'rec' : 'none'; }
+      function tagged(d) { return d.keys().hasAll(['col','rec']); }
+      function cmod(d) { return d.get('mod','none'); }
+      function modOk(d) { return d.col == 'settings' ? modOfSet(d.rec) : modOfCol(d.col); }
+      function ownerOk(d) {
+        return (d.col == 'settings' && exists(/databases/$(database)/documents/settings/main))
+            || (d.col != 'settings' && exists(/databases/$(database)/documents/$(d.col)/$(d.rec)));
+      }
+      // قراءة: الجزء الجديد لازم يكون سجله موجود والمستخدم عنده قراءة موديوله.
+      // الأجزاء القديمة (قبل 2.12) مالهاش col/rec، فبتتحسب على موديول القرارات — أضيق من الوضع القديم.
+      allow read: if (tagged(resource.data) && cmod(resource.data) != 'none'
+                      && cmod(resource.data) == modOk(resource.data)
+                      && ownerOk(resource.data)
+                      && canReadMod(cmod(resource.data)))
+                    || (!tagged(resource.data) && canReadMod('leg'));
+      // إنشاء: هوية الجزء (col/rec/mod) لازم تتكتب صح من أول مرة
+      allow create: if tagged(request.resource.data)
+                    && cmod(request.resource.data) != 'none'
+                    && cmod(request.resource.data) == modOk(request.resource.data)
+                    && ownerOk(request.resource.data)
+                    && canEdit(cmod(request.resource.data));
+      // مفيش تعديل بعد الإنشاء. الاستثناء الوحيد: ترحيل الأجزاء القديمة بواسطة المدير،
+      // بشرط إن محتوى الجزء (d) ومعرّفاته (fid/i/n) تفضل زي ما هي.
+      allow update: if !tagged(resource.data) && isAdmin()
+                    && cmod(request.resource.data) != 'none'
+                    && cmod(request.resource.data) == modOk(request.resource.data)
+                    && request.resource.data.d == resource.data.d
+                    && request.resource.data.fid == resource.data.fid
+                    && request.resource.data.i == resource.data.i
+                    && request.resource.data.n == resource.data.n;
+      allow delete: if (tagged(resource.data) && cmod(resource.data) != 'none' && canEdit(cmod(resource.data)))
+                    || (!tagged(resource.data) && canEdit('leg'));
     }
-
     // بيانات الأقسام: القراءة لأي مستخدم مفعّل له صلاحية، والكتابة حسب صلاحية القسم
     match /hr_emp/{id}    { allow read: if canReadMod('emp'); allow write: if canEdit('emp'); }
     match /hr_rec/{id}    { allow read: if canReadMod('rec'); allow write: if canEdit('rec'); }
@@ -70,6 +113,7 @@ service cloud.firestore {
     match /hr_trn/{id}    { allow read: if canReadMod('trn'); allow write: if canEdit('trn'); }
     match /hr_dept/{id}   { allow read: if canReadMod('dept'); allow write: if canEdit('dept'); }
     match /hr_leg/{id}    { allow read: if canReadMod('leg'); allow write: if canEdit('leg'); }
+    match /hr_dec/{id}    { allow read: if canReadMod('leg'); allow write: if canEdit('leg'); }
     match /hr_ben/{id}    { allow read: if canReadMod('ben'); allow write: if canEdit('ben'); }
     match /hr_ins/{id}    { allow read: if canReadMod('ben'); allow write: if canEdit('ben'); }
     match /hr_pols/{id}   { allow read: if canReadMod('payroll'); allow write: if canEdit('payroll'); }
@@ -94,3 +138,5 @@ service cloud.firestore {
     }
   }
 }
+
+
