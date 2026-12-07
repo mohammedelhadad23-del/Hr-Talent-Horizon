@@ -33,7 +33,9 @@ service cloud.firestore {
             && request.resource.data.active == true
             && !exists(/databases/$(database)/documents/meta/init)
             && existsAfter(/databases/$(database)/documents/meta/init));
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      // حساب مدير النظام لا يُحذف أبدًا — الحماية هنا في قاعدة البيانات نفسها، مش في الواجهة بس
+      allow delete: if isAdmin() && resource.data.role != 'admin';
     }
 
     // علامة إعداد النظام لأول مرة
@@ -92,4 +94,3 @@ service cloud.firestore {
     }
   }
 }
-
