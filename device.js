@@ -1,7 +1,7 @@
 /* HR Talent Horizon v2.5: استيراد سجل من جهاز البصمة (ZKTeco / ZKTime) — معاينة قبل الاعتماد */
 (function(){
 const E=s=>esc(s);
-const S=window._dev=window._dev||{name:'',rows:null,err:'',links:{},mode:'skip',from:'',to:'',done:null};
+const S=window._dev=window._dev||{name:'',rows:null,err:'',links:{},mode:'skip',from:'',to:'',done:null,save:null,pend:null,saving:false};
 
 /* ===== أدوات ===== */
 const pad2=n=>String(n).padStart(2,'0');
@@ -156,7 +156,9 @@ function ui(){
   ${S.rows?`<button class="btn s g" onclick="devReset()">مسح الملف</button>`:''}
  </div>`;
  if(S.err)h+=`<div class="al" style="color:var(--bad);border-inline-start-color:var(--bad)">${E(S.err)}</div>`;
- if(S.done){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>تم الاعتماد:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
+ if(S.save&&S.save.st==='saving')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⏳ جارٍ الحفظ في سجل الحضور…</b> بنستنى تأكيد الحفظ. متقفلش الصفحة قبل ما تظهر رسالة إن الحفظ خلص.</div>`;
+ if(S.done&&(!S.save||S.save.st==='ok')){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>✅ تم الاعتماد والحفظ:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
+ if(S.save&&S.save.st==='fail')h+=`<div class="al" style="background:#dc262618;color:var(--bad);border-inline-start-color:var(--bad)"><b>⚠️ الأيام دي مش متحفظة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} لو قفلت الصفحة من غير حفظ هتضيع. <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
  if(!S.rows)return h;
  const L=build(),dates=[...new Set(L.map(g=>g.date))].sort(),punches=L.reduce((s,g)=>s+g.times.length,0);
  const nw=L.filter(g=>g.st==='new').length,nup=L.filter(g=>g.st==='upd').length,nsk=L.filter(g=>g.st==='skip').length,nul=L.filter(g=>g.st==='unlinked').length;
@@ -186,7 +188,7 @@ function ui(){
  }
  if(nofp&&!uk.length)h+=`<p class="mut">ملاحظة: ${nofp} موظف لسه من غير رقم بصمة في ملفه. لو الأسماء في الملف مطابقة لأسماء الموظفين، المطابقة بتحصل بالاسم تلقائيًا.</p>`;
  h+=`<div class="noprint" style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-  <button class="btn" onclick="devCommit()" ${nw+nup?'':'disabled style="opacity:.5;cursor:default"'}>✅ اعتماد في سجل الحضور (${nw+nup} يوم)</button>
+  <button class="btn" onclick="devCommit()" ${(nw+nup&&!S.saving)?'':'disabled style="opacity:.5;cursor:default"'}>✅ اعتماد في سجل الحضور (${nw+nup} يوم)</button>
   <span class="mut">جديد ${nw} · تحديث ${nup} · مسجل قبل كده هيتخطى ${nsk}${nul?` · غير مرتبط ${nul}`:''}</span>
  </div>
  <p class="mut">الاعتماد بيكتب في سجل الحضور بنفس شكل التسجيلات العادية (تأخير وانصراف مبكر وإضافي بيتحسبوا من وردية الموظف). الأيام اللي فيها عطلة رسمية بتتسجل حضور عادي.</p>`;
@@ -211,20 +213,67 @@ window.devFile=function(inp){
 window.devRange=function(){const a=document.getElementById('dvf'),b=document.getElementById('dvt');S.from=a?a.value:'';S.to=b?b.value:'';S.done=null;draw()};
 window.devMode=function(m){S.mode=m==='update'?'update':'skip';S.done=null;draw()};
 window.devLink=function(pin,id){if(!pin)return;if(!id)delete S.links[pin];else S.links[pin]=id;S.done=null;draw()};
-window.devReset=function(){S.name='';S.rows=null;S.err='';S.done=null;S.links={};S.from='';S.to='';draw()};
+window.devReset=function(){S.name='';S.rows=null;S.err='';S.done=null;S.save=null;S.pend=null;S.links={};S.from='';S.to='';draw()};
+/* سبب الفشل بالعربي — بيتعرض في الرسالة بدل ما نقول «تم» على الفاضي */
+const devWhy=r=>{
+ if(r==='no-auth')return 'إنت مش مسجل دخول للسحابة على المتصفح ده، فالحفظ مش رايح لأي مكان. سجّل دخول تاني واضغط «حاول الحفظ تاني».';
+ if(r==='permission-denied')return 'حسابك مفيهوش صلاحية تعديل في «الحضور والانصراف»، فالسحابة رفضت الحفظ.';
+ if(r==='timeout')return 'السحابة واخدة وقت طويل من غير رد. اتأكد من النت واضغط «حاول الحفظ تاني».';
+ if(/quota|امتلأت|storage/i.test(String(r)))return 'مساحة التخزين على الجهاز امتلأت.';
+ return 'سبب المشكلة: '+String(r||'غير معروف')+'.';
+};
+/* بنتأكد من الحفظ المحلي (لما مفيش سحابة) بإن السجلات فعلًا اتكتبت على الجهاز */
+function devVerifyLocal(ids){
+ try{
+  const raw=localStorage.getItem('hr_sys_v1');
+  if(!raw)return{ok:false,reason:'local-empty'};
+  const o=JSON.parse(raw),have=new Set(((o&&o.att)||[]).map(r=>r.id));
+  const miss=ids.filter(i=>!have.has(i));
+  return miss.length?{ok:false,reason:'local-missing'} : {ok:true};
+ }catch(e){return{ok:false,reason:(e&&e.message)||'local-error'}}
+}
+/* الحفظ: بنعلن «تم» بس بعد ما الحفظ يخلص فعلًا. لو فشل بنقول مش متحفظ وسببها */
+function devSave(){
+ return (async()=>{
+  if(!S.pend)return;
+  S.saving=true;S.save={st:'saving'};S.done=null;draw();
+  window._saveErr=null;
+  const ids=S.pend.recs.map(r=>r.id);
+  let threw='';
+  try{save()}catch(e){threw=(e&&e.message)||'save-error'}
+  let res;
+  if(threw)res={ok:false,reason:threw};
+  else if(window.FB_ON){
+   if(!window.ME)res={ok:false,reason:'no-auth'};
+   else if(typeof window.fbWaitIdle==='function')res=await window.fbWaitIdle(90000);
+   else res={ok:true};
+  }else res=devVerifyLocal(ids);
+  S.saving=false;
+  if(res&&res.ok){S.save={st:'ok'};S.done={add:S.pend.add,upd:S.pend.upd,skip:S.pend.skip,noemp:S.pend.noemp,pinSet:S.pend.pinSet}}
+  else{S.done=null;S.save={st:'fail',reason:(res&&res.reason)||'unknown'}}
+  draw();
+ })();
+}
+window.devRetry=function(){
+ if(!S.pend||S.saving)return;
+ S.pend.recs.forEach(r=>{if(!D.att.some(a=>a.id===r.id))D.att.push(r)});
+ return devSave();
+};
 window.devCommit=function(){
- if(!S.rows)return;
- const L=build();let add=0,upd=0,skip=0,noemp=0,pinSet=0;
+ if(!S.rows||S.saving)return;
+ const L=build();let add=0,upd=0,skip=0,noemp=0,pinSet=0;const recs=[];
  L.forEach(g=>{
   if(!g.emp){noemp++;return}
   if(g.st==='skip'){skip++;return}
   if(g.ex){if(g.in)g.ex.in=g.in;if(g.out)g.ex.out=g.out;if(g.ex.st==='غياب')g.ex.st='حضور';g.ex.src='device';upd++}
-  else{D.att.push({id:uid(),emp:g.emp.name,date:g.date,shift:(typeof empShiftName==='function'&&empShiftName(g.emp.name))||D.shifts[0].name,in:g.in,out:g.out,st:'حضور',src:'device'});add++}});
+  else{const rec={id:uid(),emp:g.emp.name,date:g.date,shift:(typeof empShiftName==='function'&&empShiftName(g.emp.name))||D.shifts[0].name,in:g.in,out:g.out,st:'حضور',src:'device'};D.att.push(rec);recs.push(rec);add++}});
  Object.keys(S.links).forEach(pin=>{const e=(D.emp||[]).find(x=>x.id===S.links[pin]);if(e&&!String(e.fp||'').trim()){e.fp=pin;pinSet++}});
- if(add||upd||pinSet)save();
- S.done={add,upd,skip,noemp,pinSet};S.links={};draw()};
+ S.links={};S.save=null;S.done=null;
+ if(!(add||upd||pinSet)){draw();return}
+ S.pend={add,upd,skip,noemp,pinSet,recs};
+ return devSave();};
 
-window.devIngest=function(rows,name){S.name=name||'';S.rows=(rows||[]).slice();S.err=S.rows.length?'':'مفيش سجلات في الفترة دي.';S.done=null;S.links={};S.from='';S.to='';window._at='dev';render()};
+window.devIngest=function(rows,name){S.name=name||'';S.rows=(rows||[]).slice();S.err=S.rows.length?'':'مفيش سجلات في الفترة دي.';S.done=null;S.save=null;S.pend=null;S.links={};S.from='';S.to='';window._at='dev';render()};
 /* كشف ملف تصدير من برنامج البصمة (عمود تاريخ ووقت واحد) وتمريره على نفس شاشة المعاينة */
 window.zkIsDevice=function(aoa){try{const h=hcol(aoa||[]);return !!(h&&('dt' in h.m))}catch(e){return false}};
 window.devRowsAoa=function(aoa,name){window.devIngest(parseRows(aoa||[]),name)};
