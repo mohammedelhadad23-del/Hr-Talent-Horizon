@@ -254,7 +254,10 @@ function devSave(){
     res=await window.fbWaitIdle(90000);
     if(res&&res.ok){
      if(typeof navigator!=='undefined'&&navigator.onLine===false)res={ok:false,unconfirmed:true,reason:'offline'};
-     else if(typeof window.fbConfirmSaved==='function')res=await window.fbConfirmSaved('att',ids);
+     else if(typeof window.fbConfirmSaved==='function'){
+      const c=await window.fbConfirmSaved('att',ids);
+      res=c&&c.ok?{ok:true}:{ok:false,unconfirmed:true,reason:(c&&c.reason)||'read-failed'};
+     }
     }
    }
   }else res=devVerifyLocal(ids);
