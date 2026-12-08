@@ -158,6 +158,7 @@ function ui(){
  if(S.err)h+=`<div class="al" style="color:var(--bad);border-inline-start-color:var(--bad)">${E(S.err)}</div>`;
  if(S.save&&S.save.st==='saving')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⏳ جارٍ الحفظ في سجل الحضور…</b> بنستنى تأكيد الحفظ. متقفلش الصفحة قبل ما تظهر رسالة إن الحفظ خلص.</div>`;
  if(S.done&&(!S.save||S.save.st==='ok')){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>✅ تم الاعتماد والحفظ:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
+ if(S.save&&S.save.st==='unconfirmed')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⚠️ لسه مش متأكدين إن الحفظ وصل للسحابة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
  if(S.save&&S.save.st==='fail')h+=`<div class="al" style="background:#dc262618;color:var(--bad);border-inline-start-color:var(--bad)"><b>⚠️ الأيام دي مش متحفظة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} لو قفلت الصفحة من غير حفظ هتضيع. <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
  if(!S.rows)return h;
  const L=build(),dates=[...new Set(L.map(g=>g.date))].sort(),punches=L.reduce((s,g)=>s+g.times.length,0);
@@ -216,6 +217,9 @@ window.devLink=function(pin,id){if(!pin)return;if(!id)delete S.links[pin];else S
 window.devReset=function(){S.name='';S.rows=null;S.err='';S.done=null;S.save=null;S.pend=null;S.links={};S.from='';S.to='';draw()};
 /* سبب الفشل بالعربي — بيتعرض في الرسالة بدل ما نقول «تم» على الفاضي */
 const devWhy=r=>{
+ if(r==='not-on-server')return 'السحابة مكتبتش الأيام دي. اضغط «حاول الحفظ تاني».';
+ if(r==='offline')return 'مفيش نت دلوقتي، فالأيام محفوظة على الجهاز بس ولسه موصلتش للسحابة. لما النت يرجع هتتزامن لوحدها.';
+ if(r==='read-failed'||r==='unavailable')return 'مقدرتش أتأكد من السحابة إن الحفظ وصل. اتأكد من النت واضغط «حاول الحفظ تاني».';
  if(r==='no-auth')return 'إنت مش مسجل دخول للسحابة على المتصفح ده، فالحفظ مش رايح لأي مكان. سجّل دخول تاني واضغط «حاول الحفظ تاني».';
  if(r==='permission-denied')return 'حسابك مفيهوش صلاحية تعديل في «الحضور والانصراف»، فالسحابة رفضت الحفظ.';
  if(r==='timeout')return 'السحابة واخدة وقت طويل من غير رد. اتأكد من النت واضغط «حاول الحفظ تاني».';
@@ -245,12 +249,18 @@ function devSave(){
   if(threw)res={ok:false,reason:threw};
   else if(window.FB_ON){
    if(!window.ME)res={ok:false,reason:'no-auth'};
-   else if(typeof window.fbWaitIdle==='function')res=await window.fbWaitIdle(90000);
-   else res={ok:true};
+   else if(typeof window.fbWaitIdle!=='function')res={ok:true};
+   else{
+    res=await window.fbWaitIdle(90000);
+    if(res&&res.ok){
+     if(typeof navigator!=='undefined'&&navigator.onLine===false)res={ok:false,unconfirmed:true,reason:'offline'};
+     else if(typeof window.fbConfirmSaved==='function')res=await window.fbConfirmSaved('att',ids);
+    }
+   }
   }else res=devVerifyLocal(ids);
   S.saving=false;
   if(res&&res.ok){S.save={st:'ok'};S.done={add:S.pend.add,upd:S.pend.upd,skip:S.pend.skip,noemp:S.pend.noemp,pinSet:S.pend.pinSet}}
-  else{S.done=null;S.save={st:'fail',reason:(res&&res.reason)||'unknown'}}
+  else{S.done=null;S.save={st:res&&res.unconfirmed?'unconfirmed':'fail',reason:(res&&res.reason)||'unknown'}}
   draw();
  })();
 }
