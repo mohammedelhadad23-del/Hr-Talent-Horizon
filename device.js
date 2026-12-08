@@ -14,13 +14,15 @@ function decode(ab){const b=new Uint8Array(ab);try{
  return new TextDecoder('utf-8').decode(b);}catch(e){return''}}
 
 /* ===== قراءة التاريخ والوقت من أي شكل خلية ===== */
+const AMPM=/(\d{1,2}):(\d{2})(?::\d{2})?\s*([صم]|AM|PM|am|pm|صباحا|صباحاً|مساء|مساءً)?/;
+function h24(h,ap){h=+h;if(ap){const pm=/^(م|مساء|مساءً|PM|pm)$/.test(ap);if(pm&&h<12)h+=12;else if(!pm&&h===12)h=0}return pad2(h%24)}
 function pdt(c){ /* تاريخ ووقت في خلية واحدة */
  if(c instanceof Date){if(isNaN(c))return null;const d=pd(c),t=pt(c);return d&&t?{date:d,time:t}:null}
  const s=String(c==null?'':c);
- let m=s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})[ T]+(\d{1,2}):(\d{2})/);
- if(m)return{date:m[1]+'-'+pad2(m[2])+'-'+pad2(m[3]),time:pad2(+m[4]%24)+':'+m[5]};
- m=s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})[ T]+(\d{1,2}):(\d{2})/);
- if(m)return{date:m[3]+'-'+pad2(m[2])+'-'+pad2(m[1]),time:pad2(+m[4]%24)+':'+m[5]};
+ let m=s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*([صم]|AM|PM|am|pm|صباحا|صباحاً|مساء|مساءً)?/);
+ if(m)return{date:m[1]+'-'+pad2(m[2])+'-'+pad2(m[3]),time:h24(m[4],m[6])+':'+m[5]};
+ m=s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})[ T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*([صم]|AM|PM|am|pm|صباحا|صباحاً|مساء|مساءً)?/);
+ if(m)return{date:m[3]+'-'+pad2(m[2])+'-'+pad2(m[1]),time:h24(m[4],m[6])+':'+m[5]};
  return null}
 function pd(c){
  if(c instanceof Date){if(isNaN(c)||c.getFullYear()<1900)return'';return c.getFullYear()+'-'+pad2(c.getMonth()+1)+'-'+pad2(c.getDate())}
@@ -35,24 +37,26 @@ function pt(c){
  if(c instanceof Date){if(isNaN(c))return'';const h=c.getHours(),mi=c.getMinutes();if(c.getFullYear()<1900||h||mi)return pad2(h)+':'+pad2(mi);return''}
  if(typeof c==='number'){if(c>=0&&c<1){const t=Math.round(c*1440)%1440;return pad2(Math.floor(t/60))+':'+pad2(t%60)}return''}
  const s=String(c==null?'':c).trim();if(!s)return'';
- let m=s.match(/(\d{1,2}):(\d{2})(?::\d{2})?/);if(m)return pad2(+m[1]%24)+':'+m[2];
+ let m=s.match(AMPM);if(m)return h24(m[1],m[3])+':'+m[2];
  m=s.match(/^(\d{2})(\d{2})$/);if(m&&+m[1]<24&&+m[2]<60)return m[1]+':'+m[2];
  return''}
 
 /* ===== تحليل السطور ===== */
+/* عناوين الملفات بتتكتب بأشكال كتير (بصمه/بصمة، الإسم/الاسم، الميعاد/التاريخ، مسافات ونقط)
+   فبنوحّد الشكل قبل المطابقة: أإآ→ا، ى→ي، ة→ه، وشيل المسافات والنقط والشرطات */
+const hnH=s=>String(s==null?'':s).replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\s.:_\-\u00a0]+/g,'').toLowerCase();
 const HDR={
- pin:/^(pin|enroll( ?no\.?)?|user ?id|emp(?:loyee)? ?(?:no|id|code|#)|بصمة|رقم البصمة|كود الموظف|رقم الموظف|الرقم الوظيفي|الكود|الرقم)$/i,
- name:/^(name|employee ?name|full ?name|الاسم|اسم الموظف|اسم العامل|الموظف)$/i,
- date:/^(date|day|التاريخ|تاريخ|اليوم)$/i,
- time:/^(time|clock|الوقت|وقت|الساعة)$/i,
- dt:/^(date ?\/? ?time|date ?time|datetime|timestamp|التاريخ والوقت|التاريخ\/الوقت|وقت التسجيل)$/i,
- state:/^(state|status|الحالة|حالة|نوع التسجيل)$/i,
- dept:/^(dept\.?|department|قسم|الإدارة|الادارة|إدارة)$/i};
-const clean=s=>String(s==null?'':s).replace(/[\s:.]+$/,'').trim();
+ pin:/^(pin|enroll(no)?|userid|empid|empno|empcode|emp#|بصمه|رقمالبصمه|كودالبصمه|كودالموظف|رقمالموظف|الرقمالوظيفي|الكود|الرقم)$/,
+ name:/^(name|employeename|fullname|الاسم|اسمالموظف|اسمالعامل|الموظف)$/,
+ date:/^(date|day|التاريخ|تاريخ|اليوم)$/,
+ time:/^(time|clock|الوقت|وقت|الساعه)$/,
+ dt:/^(date\/?time|datetime|timestamp|التاريخوالوقت|التاريخ\/الوقت|وقتالتسجيل|الميعاد|ميعاد)$/,
+ state:/^(state|status|الحاله|حاله|نوالتسجيل|نوعالتسجيل|نوعالحركه|الحركهمعدله|الحركهالمعدله)$/,
+ dept:/^(dept|department|قسم|الاداره|اداره)$/};
 function hcol(rows){
  for(let i=0;i<Math.min(rows.length,6);i++){
   const r=rows[i]||[],m={};let hits=0;
-  r.forEach((c,j)=>{const v=clean(c);if(!v)return;for(const k in HDR){if(!(k in m)&&HDR[k].test(v)){m[k]=j;hits++;break}}});
+  r.forEach((c,j)=>{const v=hnH(c);if(!v)return;for(const k in HDR){if(!(k in m)&&HDR[k].test(v)){m[k]=j;hits++;break}}});
   if(hits>=2&&('date' in m||'dt' in m||'time' in m))return{idx:i,m}}
  return null}
 const isState=s=>/^(check.?in|check.?out|in|out|i\/o|دخول|خروج|حضور|انصراف|بداية|نهاية)$/i.test(String(s||'').trim());
@@ -201,7 +205,7 @@ window.devFile=function(inp){
    draw()};
   fr.readAsArrayBuffer(fl)}else{
   if(typeof XLSX==='undefined'){S.err='مكتبة Excel مش محمّلة. اتأكد من الإنترنت وحدّث الصفحة.';draw();return}
-  fr.onload=()=>{try{const wb=XLSX.read(fr.result,{type:'array',cellDates:true});S.rows=parseBook(wb)}catch(e){S.err='تعذر قراءة ملف Excel';draw();return}
+  fr.onload=()=>{try{const wb=XLSX.read(fr.result,{type:'array',cellDates:true,codepage:1256});S.rows=parseBook(wb)}catch(e){S.err='تعذر قراءة ملف Excel';draw();return}
    if(!S.rows.length)S.err='مفيش بصمات مقروءة في الملف. اتأكد إنه تصدير «Attendance Records» فيه التاريخ والوقت.';draw()};
   fr.readAsArrayBuffer(fl)}};
 window.devRange=function(){const a=document.getElementById('dvf'),b=document.getElementById('dvt');S.from=a?a.value:'';S.to=b?b.value:'';S.done=null;draw()};
@@ -221,6 +225,9 @@ window.devCommit=function(){
  S.done={add,upd,skip,noemp,pinSet};S.links={};draw()};
 
 window.devIngest=function(rows,name){S.name=name||'';S.rows=(rows||[]).slice();S.err=S.rows.length?'':'مفيش سجلات في الفترة دي.';S.done=null;S.links={};S.from='';S.to='';window._at='dev';render()};
+/* كشف ملف تصدير من برنامج البصمة (عمود تاريخ ووقت واحد) وتمريره على نفس شاشة المعاينة */
+window.zkIsDevice=function(aoa){try{const h=hcol(aoa||[]);return !!(h&&('dt' in h.m))}catch(e){return false}};
+window.devRowsAoa=function(aoa,name){window.devIngest(parseRows(aoa||[]),name)};
 
 /* ===== تاب في قسم الحضور ===== */
 const oa=attExtra;
