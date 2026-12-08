@@ -156,7 +156,7 @@ function ui(){
   ${S.rows?`<button class="btn s g" onclick="devReset()">مسح الملف</button>`:''}
  </div>`;
  if(S.err)h+=`<div class="al" style="color:var(--bad);border-inline-start-color:var(--bad)">${E(S.err)}</div>`;
- if(S.done){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>تم الاعتماد:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}.</div>`}
+ if(S.done){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>تم الاعتماد:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
  if(!S.rows)return h;
  const L=build(),dates=[...new Set(L.map(g=>g.date))].sort(),punches=L.reduce((s,g)=>s+g.times.length,0);
  const nw=L.filter(g=>g.st==='new').length,nup=L.filter(g=>g.st==='upd').length,nsk=L.filter(g=>g.st==='skip').length,nul=L.filter(g=>g.st==='unlinked').length;
