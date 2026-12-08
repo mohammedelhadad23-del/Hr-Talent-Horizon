@@ -1,7 +1,7 @@
 /* طبقة السحابة: Firebase Auth + Firestore (مزامنة لحظية) + الصلاحيات */
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec'];
 const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
@@ -188,6 +188,17 @@ window.hrDecUpgrade=async()=>{
 window.canView=k=>{if(!ME)return true;if(k==='dash')return ME.role==='admin'||!(ME.perms&&ME.perms.dash==='none');if(k==='settings')return ME.role==='admin';return level(MODOF[k]||k)!=='none'};
 window.guardRender=()=>{if(!ME)return false;const m=cur==='dash'?null:MODOF[cur];document.body.classList.toggle('ro',!!m&&level(m)==='view');document.body.classList.toggle('nodel',!!m&&level(m)!=='full');
  if((cur==='settings'&&ME.role!=='admin')||(cur==='dash'&&!canView('dash'))||(m&&level(m)==='none')){$('#main').innerHTML='<div class="box"><h2>غير مصرح</h2><p>ليس لديك صلاحية على هذا القسم.</p></div>';return true}return false};
+/* تأكيد من السيرفر نفسه: بنقرا السجلات اللي اتكتبت من السيرفر (مش من الكاش المحلي)
+   عشان مانقولش «اتحفظ» غير لما تكون فعلًا وصلت */
+window.fbConfirmSaved=async function(k,ids){
+ if(!ME)return{ok:false,reason:'no-auth'};
+ const list=(ids||[]).slice(0,3);
+ if(!list.length)return{ok:true};
+ try{
+  for(const id of list){const sn=await getDocFromServer(doc(db,'hr_'+k,id));if(!sn.exists())return{ok:false,reason:'not-on-server'}}
+  return{ok:true};
+ }catch(e){return{ok:false,reason:(e&&(e.code||e.message))||'read-failed'}}
+};
 /* ===== حالة الحفظ الحقيقية (بتتقرأ من شاشة اعتماد البصمات) ===== */
 window._saveErr=null;
 window.fbSaveState=()=>({busy:!!(pushing||inflight||timer),err:window._saveErr||null});
