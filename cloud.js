@@ -117,9 +117,9 @@ window.fbSave=()=>{if(!ME)return;const c=changes(),deny=[];
  c.dels.forEach(k=>{if(level(COLMOD[k])!=='full')deny.push('الحذف من '+modName(COLMOD[k]))});
  if(c.set&&!(ME.role==='admin'||ME.ed))deny.push('تعديل الإعدادات');
  if(deny.length){alert('ليس لديك صلاحية: '+[...new Set(deny)].join('، '));revert();render();return}
- clearTimeout(timer);timer=setTimeout(push,250);setStatus()};
+ clearTimeout(timer);timer=setTimeout(()=>{timer=null;push()},250);setStatus()};
 function revert(){const D=APPX().D();KEYS.forEach(k=>{D[k]=Object.values(SNAP[k]).map(j=>JSON.parse(j)).sort(byO)});if(SNAP.__s)Object.assign(D,JSON.parse(SNAP.__s))}
-function fail(er){console.error(er);alert('تعذر الحفظ في السحابة'+(er&&er.code==='permission-denied'?': ليس لديك صلاحية كافية':'')+'. هيتم تحديث البيانات من السيرفر.');startSync()}
+function fail(er){window._saveErr=(er&&(er.code||er.message))||'unknown';console.error(er);alert('تعذر الحفظ في السحابة'+(er&&er.code==='permission-denied'?': ليس لديك صلاحية كافية':'')+'. هيتم تحديث البيانات من السيرفر.');startSync()}
 function commit(b){inflight++;setStatus();b.commit().then(()=>{},fail).finally(()=>{inflight--;setStatus()})}
 async function ext(o,mod,rec,col){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){const rc=(col==='settings'||!(typeof v.id==='string'&&v.id))?rec:v.id;if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v,mod,rc,col);else await ext(v,mod,rc,col)}}}
 async function extSet(st){for(const k of Object.keys(st)){const v=st[k];if(v&&typeof v==='object')await ext({[k]:v},MODOF_SET[k]||'none',k,'settings')}}
@@ -188,6 +188,16 @@ window.hrDecUpgrade=async()=>{
 window.canView=k=>{if(!ME)return true;if(k==='dash')return ME.role==='admin'||!(ME.perms&&ME.perms.dash==='none');if(k==='settings')return ME.role==='admin';return level(MODOF[k]||k)!=='none'};
 window.guardRender=()=>{if(!ME)return false;const m=cur==='dash'?null:MODOF[cur];document.body.classList.toggle('ro',!!m&&level(m)==='view');document.body.classList.toggle('nodel',!!m&&level(m)!=='full');
  if((cur==='settings'&&ME.role!=='admin')||(cur==='dash'&&!canView('dash'))||(m&&level(m)==='none')){$('#main').innerHTML='<div class="box"><h2>غير مصرح</h2><p>ليس لديك صلاحية على هذا القسم.</p></div>';return true}return false};
+/* ===== حالة الحفظ الحقيقية (بتتقرأ من شاشة اعتماد البصمات) ===== */
+window._saveErr=null;
+window.fbSaveState=()=>({busy:!!(pushing||inflight||timer),err:window._saveErr||null});
+/* بترجع بعد ما كل الكتابات تخلص فعلًا: {ok:true} أو {ok:false,reason} */
+window.fbWaitIdle=async function(ms){
+ const t0=Date.now(),lim=ms||90000;
+ await new Promise(r=>setTimeout(r,400));
+ while((pushing||inflight||timer)&&Date.now()-t0<lim){await new Promise(r=>setTimeout(r,150))}
+ if(pushing||inflight||timer)return{ok:false,reason:'timeout'};
+ return window._saveErr?{ok:false,reason:window._saveErr}:{ok:true}};
 function statusText(){if(!navigator.onLine)return '🟡 بدون إنترنت (هتتحفظ التعديلات لما النت يرجع)';return inflight?'🔄 جارٍ الحفظ...':'🟢 متصل ومتزامن'}
 function setStatus(){const e=document.getElementById('fbst');if(e)e.textContent=statusText()}
 window.navExtra=()=>{if(!ME)return'';const ios=/iphone|ipad/i.test(navigator.userAgent)&&!navigator.standalone;
