@@ -463,7 +463,7 @@ function cycRange(mo){const P=APC(),st=Math.min(28,Math.max(1,+P.cycStart||21)),
  const ny=m===12?y+1:y,nm=m===12?1:m+1;return{from:`${y}-${p2(m)}-${p2(st)}`,to:`${ny}-${p2(nm)}-${p2(st-1)}`}}
 function cycRows(e,from,to){const P=APC(),out=[],rest=D.rest??5;let d=from,guard=0;
  while(d<=to&&guard++<400){const wd=new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10)).getDay();
-  if(!(e.start&&d<e.start)){
+  if(!(e.start&&d<e.start)&&!(e.end&&d>e.end)){
    const r=(D.att||[]).find(a=>a&&a.emp===e.name&&a.date===d);let st,i={l:0,e:0,h:0,o:0};
    if(r&&(r.st==='حضور'||r.st==='مأمورية')){st=r.st;try{i=dayInfo(r)||i}catch(err){}if(+P.absMinH>0&&(+i.h||0)<+P.absMinH)st='غياب (شغل ناقص)'}
    else if(r&&isHol(d)&&(r.st==='غياب'||r.st==='إذن'))st='عطلة رسمية';
