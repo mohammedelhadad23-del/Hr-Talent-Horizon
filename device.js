@@ -286,7 +286,7 @@ function devSave(){
   let res;
   if(threw)res={ok:false,reason:threw};
   else if(window.FB_ON){
-   if(!window.ME)res={ok:false,reason:'no-auth'};
+   if(window.ME===null)res={ok:false,reason:'no-auth'};
    else if(typeof window.fbWaitIdle!=='function')res={ok:true};
    else{
     res=await window.fbWaitIdle(90000);
