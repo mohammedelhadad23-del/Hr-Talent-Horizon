@@ -81,7 +81,7 @@ function byPos(r){
  if(!date||!time)return null;
  return{pin,name,date,time}}
 /* ملف «قالب» أو كشف فيه عمود تاريخ وعمودين دخول وخروج (مش بصمات خام) */
-const DAYH={in:/^(in|checkin|دخول|الحضور|حضور)$/,out:/^(out|checkout|خروج|الانصراف|انصراف)$/};
+const DAYH={in:/^(in|checkin|دخول|الدخول|الحضور|حضور)$/,out:/^(out|checkout|خروج|الخروج|الانصراف|انصراف)$/};
 function dayMap(rows){
  for(let i=0;i<Math.min(rows.length,6);i++){const r=rows[i]||[],m={};
   r.forEach((c,j)=>{const v=hnH(c);if(!v)return;
