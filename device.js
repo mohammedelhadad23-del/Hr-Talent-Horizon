@@ -80,6 +80,28 @@ function byPos(r){
  for(let j=0;j<r.length;j++){const v=String(r[j]==null?'':r[j]).trim();if(/^[A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF .'\-]{1,40}$/.test(v)&&!isState(v)&&!isJunk(v)&&!/^\d/.test(v)){name=v;break}}
  if(!date||!time)return null;
  return{pin,name,date,time}}
+/* ملف «قالب» أو كشف فيه عمود تاريخ وعمودين دخول وخروج (مش بصمات خام) */
+const DAYH={in:/^(in|checkin|دخول|الحضور|حضور)$/,out:/^(out|checkout|خروج|الانصراف|انصراف)$/};
+function dayMap(rows){
+ for(let i=0;i<Math.min(rows.length,6);i++){const r=rows[i]||[],m={};
+  r.forEach((c,j)=>{const v=hnH(c);if(!v)return;
+   if(!('pin' in m)&&HDR.pin.test(v)){m.pin=j;return}
+   if(!('name' in m)&&HDR.name.test(v)){m.name=j;return}
+   if(!('date' in m)&&HDR.date.test(v)){m.date=j;return}
+   if(!('in' in m)&&DAYH.in.test(v)){m.in=j;return}
+   if(!('out' in m)&&DAYH.out.test(v)){m.out=j;return}});
+  if(('date' in m)&&('in' in m||'out' in m))return{idx:i,m}}
+ return null}
+function dayPunches(rows){
+ const d=dayMap(rows);if(!d)return[];const out=[],m=d.m;
+ for(let i=d.idx+1;i<rows.length;i++){const r=rows[i]||[];if(!r.length)continue;
+  if(r.every(c=>String(c==null?'':c).trim()===''))continue;
+  const date=pd(r[m.date]);if(!date)continue;
+  const pin=m.pin!=null?npin(r[m.pin]):'',name=m.name!=null?String(r[m.name]||'').trim():'';
+  const ti=m.in!=null?pt(r[m.in]):'',to=m.out!=null?pt(r[m.out]):'';
+  if(ti&&ti!=='00:00')out.push({pin,name,date,time:ti});
+  if(to&&to!=='00:00')out.push({pin,name,date,time:to})}
+ return out}
 function parseRows(rows){
  const out=[],seen=new Set();const h=hcol(rows),start=h?h.idx+1:0;
  for(let i=start;i<rows.length;i++){
@@ -99,13 +121,13 @@ function parseText(txt){
   else if(l.indexOf(',')>-1)cells=l.split(',');
   else cells=l.trim().split(/\s+/);
   return cells.map(c=>String(c).trim().replace(/^"(.*)"$/,'$1'))});
- return parseRows(rows)}
+ const p=parseRows(rows);return p.length?p:dayPunches(rows)}
 function parseBook(wb){
  let out=[];
  (wb.SheetNames||[]).forEach(n=>{
   const ws=wb.Sheets[n];if(!ws)return;
   const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:false});
-  out=out.concat(parseRows(rows))});
+  const p=parseRows(rows);out=out.concat(p.length?p:dayPunches(rows))});
  const seen=new Set();
  return out.filter(o=>{const k=o.pin+'|'+nz(o.name)+'|'+o.date+'|'+o.time;if(seen.has(k))return false;seen.add(k);return true})}
 
@@ -214,7 +236,7 @@ window.devFile=function(inp){
   fr.readAsArrayBuffer(fl)}else{
   if(typeof XLSX==='undefined'){S.err='مكتبة Excel مش محمّلة. اتأكد من الإنترنت وحدّث الصفحة.';draw();return}
   fr.onload=()=>{try{const wb=XLSX.read(fr.result,{type:'array',cellDates:true,codepage:1256});S.rows=parseBook(wb)}catch(e){S.err='تعذر قراءة ملف Excel';draw();return}
-   if(!S.rows.length)S.err='مفيش بصمات مقروءة في الملف. اتأكد إنه تصدير «Attendance Records» فيه التاريخ والوقت.';draw()};
+   if(!S.rows.length)S.err='مفيش سجلات مقروءة في الملف. اتأكد إن فيه عمود تاريخ، وبعده دخول وخروج (زي القالب)، أو عمود «الميعاد» فيه التاريخ والوقت مع بعض.';draw()};
   fr.readAsArrayBuffer(fl)}};
 window.devRange=function(){const a=document.getElementById('dvf'),b=document.getElementById('dvt');S.from=a?a.value:'';S.to=b?b.value:'';S.done=null;draw()};
 window.devMode=function(m){S.mode=m==='update'?'update':'skip';S.done=null;draw()};
@@ -292,7 +314,7 @@ window.devCommit=function(){
  S.pend={add,upd,skip,noemp,pinSet,bad,recs};
  return devSave();};
 
-window.devIngest=function(rows,name){S.name=name||'';S.rows=(rows||[]).slice();S.err=S.rows.length?'':'مفيش سجلات في الفترة دي.';S.done=null;S.save=null;S.pend=null;S.links={};S.from='';S.to='';window._at='dev';render()};
+window.devIngest=function(rows,name){S.name=name||'';S.rows=(rows||[]).slice();S.err=S.rows.length?'':'مفيش سجلات في الفترة دي.';S.done=null;S.save=null;S.pend=null;S.links={};S.from='';S.to='';if(window._at!=='in')window._at='dev';render()};
 /* كشف ملف تصدير من برنامج البصمة (عمود تاريخ ووقت واحد) وتمريره على نفس شاشة المعاينة */
 window.zkIsDevice=function(aoa){try{const h=hcol(aoa||[]);return !!(h&&('dt' in h.m))}catch(e){return false}};
 window.devRowsAoa=function(aoa,name){window.devIngest(parseRows(aoa||[]),name)};
@@ -301,7 +323,6 @@ window.devRowsAoa=function(aoa,name){window.devIngest(parseRows(aoa||[]),name)};
 const oa=attExtra;
 attExtra=function(){
  oa();
- const bar=$('#main').querySelector('h2');
- if(bar&&bar.nextElementSibling)bar.nextElementSibling.insertAdjacentHTML('beforeend',` <button class="btn ${window._at==='dev'?'':'g'}" onclick="_at='dev';render()">ملف جهاز البصمة</button>`);
- if(window._at==='dev'){$('#main').insertAdjacentHTML('beforeend','<div class="box" id="devbox"></div>');draw()}};
+ if(window._at==='dev')window._at='in';
+ if(window._at==='in'){$('#main').insertAdjacentHTML('beforeend','<div id="devbox"></div>');draw()}};
 })();
