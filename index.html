@@ -149,6 +149,14 @@ ${(!window.canView||canView('payroll'))?`<div class="k"><b>${f(pay)}</b><span>ص
 <div class="box noprint"><h3>قالب Excel الشامل (موظفين + مرتبات + حضور)</h3><div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap"><label>شهر المرتبات والحضور<input type="month" value="${window._tm||today.slice(0,7)}" onchange="_tm=this.value"></label><button class="btn" onclick="tplDown()">⬇ تنزيل القالب</button><label class="btn" style="flex-direction:row;font-size:15px;color:#fff;cursor:pointer">⬆ رفع القالب<input type="file" hidden accept=".xlsx,.xls" onchange="tplUp(this)"></label></div><p class="mut">القالب بيتملا من بيانات النظام (أوراق: الموظفين، المرتبات، الحضور). عدّل فيه أو أضف صفوف جديدة ثم ارفعه، وكل أقسام النظام بتتحدث معاه.</p></div><p class="mut">البيانات محفوظة في متصفحك فقط. عدّل أو احذف أي بيانات تجريبية من الأقسام.</p>`}
 /* رسالة مفهومة بدل جدول فاضي: بتقول ليه سجل الحضور فاضي وإيه الخطوة الجاية */
 function attEmpty(){const n=(D.emp||[]).length;return `<div style="padding:16px;line-height:2;text-align:start"><b style="font-size:15px">مفيش أي سجل حضور محفوظ لحد دلوقتي.</b><div>ده معناه إن مفيش أي يوم حضور متسجل على السحابة${n?` (عندك ${n} موظف مسجل، بس مفيش أيام حضور)`:' (ومفيش موظفين مسجلين كمان)'}.</div><div>الأيام بتتسجل لما تعتمد ملف من جهاز البصمة، أو لما تستورد كشف Excel.</div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn s" onclick="window.go('att');window._at='dev';render()">افتح ملف جهاز البصمة</button><button class="btn s g" onclick="window._at='imp';render()">استيراد كشف Excel</button></div></div>`}
+/* سجلات حضور أوقاتها 00:00 (مش أوقات حقيقية) — بنعلّمها ونقدر نشيلها */
+function isBadAtt(r){const i=String((r&&r.in)||'').trim(),o=String((r&&r.out)||'').trim();return i==='00:00'&&(o===''||o==='00:00')}
+function attScanBad(){const box=document.getElementById('attbad');if(!box)return;const tbl=$('#main').querySelector('table');let n=0;
+ if(tbl)[...tbl.rows].forEach((r,i)=>{if(!i)return;const c=r.cells;if(!c||c.length<6)return;const inT=(c[3].textContent||'').trim(),outT=(c[4].textContent||'').trim();
+  if(inT==='00:00'&&(outT==='00:00'||outT==='')){n++;r.style.background='#fee2e2';if(!/وقت غير صالح/.test(c[5].textContent))c[5].insertAdjacentHTML('beforeend',' <span class="tag b">وقت غير صالح</span>')}});
+ const tot=(D.att||[]).filter(isBadAtt).length;
+ box.innerHTML=tot?`<div class="al" style="background:#dc262614;border-inline-start-color:var(--bad);color:var(--bad)"><b>فيه ${tot} سجل حضور وقته 00:00 (وقت مش حقيقي).</b> السجلات دي جاية من ملف مفيهوش أوقات صحيحة، وبتخلي التأخير والإضافي والمرتبات غلط. <button class="btn s r noprint" onclick="attDelBad()">احذف ${tot} سجل وقتهم غير صالح</button></div>`:''}
+window.attDelBad=function(){const bad=(D.att||[]).filter(isBadAtt);if(!bad.length)return;if(!confirm('هيتم حذف '+bad.length+' سجل حضور كل أوقاتهم 00:00 (مش أوقات حقيقية). الأيام دي هتترجع تتحسب من جديد بعد ما تعتمد ملف فيه أوقات صح. متأكد؟'))return;const ids=new Set(bad.map(a=>a.id));D.att=(D.att||[]).filter(a=>!ids.has(a.id));save();render()}
 function generic(k){
 const m=M[k],cols=m.cols;
 const inp=c=>{const[id,l,t,o]=c;const op=typeof o==='function'?o():o;
@@ -262,9 +270,10 @@ function attExtraOld(){$('#main').querySelector('h2').insertAdjacentHTML('aftere
 function impAtt(inp){const fl=inp.files[0];if(!fl)return;const fr=new FileReader(),p=n=>String(n).padStart(2,'0');
 const run=rows=>{if(typeof window.zkIsDevice==='function'&&window.zkIsDevice(rows)){window.devRowsAoa(rows,fl.name);return}const g={},bad=new Set();let add=0,skip=0;
 rows.forEach(a=>{const id=String(a[0]??'').trim();if(!id)return;let d,t;
-for(let i=1;i<a.length;i++){const c=a[i];if(c instanceof Date){d=`${c.getFullYear()}-${p(c.getMonth()+1)}-${p(c.getDate())}`;t=p(c.getHours())+':'+p(c.getMinutes());break}
-const m=String(c).match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2}))?/);if(m){d=`${m[1]}-${p(m[2])}-${p(m[3])}`;const n=String(a[i+1]||'').match(/^(\d{1,2}):(\d{2})/);t=m[4]?p(m[4])+':'+m[5]:n?p(n[1])+':'+n[2]:'';break}}
-if(d&&t)(g[id+'|'+d]=g[id+'|'+d]||[]).push(t)});
+for(let i=1;i<a.length;i++){const c=a[i];
+ if(c instanceof Date){if(!d){const dd=`${c.getFullYear()}-${p(c.getMonth()+1)}-${p(c.getDate())}`,tt=p(c.getHours())+':'+p(c.getMinutes());if(dd.indexOf('NaN')<0){d=dd;if(tt!=='00:00'){t=tt;break}}}continue}
+ const m=String(c).match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2}))?/);if(m&&!d){d=`${m[1]}-${p(m[2])}-${p(m[3])}`;const n=String(a[i+1]||'').match(/^(\d{1,2}):(\d{2})/);t=m[4]?p(m[4])+':'+m[5]:n?p(n[1])+':'+n[2]:'';if(t&&t!=='00:00')break}}
+if(d&&t&&t!=='00:00')(g[id+'|'+d]=g[id+'|'+d]||[]).push(t)});
 Object.keys(g).forEach(k=>{const[id,d]=k.split('|'),e=D.emp.find(x=>String(x.fp||'').trim()===id);if(!e){bad.add(id);return}
 if(D.att.some(x=>x.emp===e.name&&x.date===d)){skip++;return}const ts=g[k].sort();D.att.push({id:uid(),emp:e.name,date:d,shift:empShiftName(e.name)||D.shifts[0].name,in:ts[0],out:ts.length>1?ts[ts.length-1]:'',st:'حضور'});add++});
 save();alert(`تم استيراد ${add} يوم حضور، وتخطي ${skip} مسجل مسبقاً.`+(bad.size?`\nأرقام بصمة غير مرتبطة بموظف: ${[...bad].slice(0,10).join('، ')}`:''));render()};
@@ -341,6 +350,8 @@ out.push({dt,wd,r,st,i})}return out}
 function attExtra(){const t=window._at=window._at||'log';
 $('#main').querySelector('h2').insertAdjacentHTML('afterend',`<div class="noprint" style="margin-bottom:12px">${[['log','سجل الحضور'],['imp','استيراد كشف Excel'],['rep','تقرير الموظفين الشهري'],['shf','الورديات والمواعيد']].map(([k,l])=>`<button class="btn ${t===k?'':'g'}" onclick="_at='${k}';render()">${l}</button>`).join(' ')}</div>`);
 if(t==='log')$('#main').querySelector('h2').insertAdjacentHTML('afterend',`<div class="mut" id="attcnt" style="margin:-6px 0 10px">عدد سجلات الحضور المحفوظة: ${(D.att||[]).length}</div>`);
+if(t==='log'){$('#main').querySelector('h2').insertAdjacentHTML('afterend','<div id="attbad" style="margin:-4px 0 10px"></div>');attScanBad()}
+
 if(t!=='log')$('#fm').parentElement.style.display='none';else genFilter('att');
 if(t==='shf')$('#main').insertAdjacentHTML('beforeend',shfBox());if(t==='imp')$('#main').insertAdjacentHTML('beforeend',impBox());if(t==='rep'){$('#main').insertAdjacentHTML('beforeend',repBox());repRun()}}
 const impBoxOld=()=>`<div class="box noprint"><h3>استيراد كشف حضور من Excel</h3><p class="mut">الصف الأول عناوين الأعمدة: رقم البصمة، الاسم، التاريخ، الدخول، الخروج، التأخير (دقائق)، الانصراف المبكر (دقائق)، الإضافي (ساعات أو ساعة:دقيقة)، الإدارة. الموظف بيتحدد برقم البصمة (أو الاسم لو البصمة غير موجودة). أي خانة تأخير أو انصراف مبكر أو إضافي فاضية بتتحسب من الدخول والخروج. الأيام اللي الموظف مش موجود فيها بتظهر كغياب في تقرير الموظفين.</p><input type="file" accept=".xlsx,.xls,.csv" onchange="impSheet(this)"></div><div class="box noprint"><h3>استيراد بصمات خام</h3><p class="mut">ملف فيه رقم البصمة والتاريخ والوقت فقط. أول بصمة حضور وآخر بصمة انصراف.</p><input type="file" accept=".xlsx,.xls,.csv,.txt,.dat" onchange="impAtt(this)"></div>`;
@@ -357,7 +368,7 @@ const lm=v=>{if(v===''||v==null)return null;if(typeof v==='number')return v<1?Ma
 const ho=v=>{if(v===''||v==null)return null;if(typeof v==='number')return v<1?v*24:v;const m=hm(v);return m!=null?m/60:(isNaN(+v)?null:+v)};
 const ft=t=>p2(Math.floor(t/60)%24)+':'+p2(t%60);let add=0,skip=0,lastD='';const bad=new Set();
 rows.forEach(r=>{const o={};Object.keys(r).forEach(h=>{const k=K(h);if(k&&!(k in o))o[k]=r[h]});
-const fp=String(o.f??'').trim(),nm=String(o.n??'').trim(),d=pd(o.d),ti=tm(o.i),to=tm(o.x);const st=String(o.s||'حضور').trim();if(!d||((st==='حضور'||st==='مأمورية')&&ti==null&&to==null))return;
+const fp=String(o.f??'').trim(),nm=String(o.n??'').trim(),d=pd(o.d),tiR=tm(o.i),toR=tm(o.x),ti=tiR===0?null:tiR,to=toR===0?null:toR;const st=String(o.s||'حضور').trim();if(!d||((st==='حضور'||st==='مأمورية')&&ti==null&&to==null))return;
 const e=D.emp.find(x=>fp&&String(x.fp||'').trim()===fp)||D.emp.find(x=>nm&&nz(x.name)===nz(nm));if(!e){bad.add(fp||nm);return}
 if(D.att.some(x=>x.emp===e.name&&x.date===d)){skip++;return}
 const rec={id:uid(),emp:e.name,date:d,shift:empShiftName(e.name)||D.shifts[0].name,in:ti==null?'':ft(ti),out:to==null?'':ft(to),st},b=dayInfo(rec),dur=ti!=null&&to!=null?((to-ti+1440)%1440)/60:0,l=lm(o.l),er=lm(o.e),ot=ho(o.o);
