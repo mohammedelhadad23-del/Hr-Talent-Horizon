@@ -100,7 +100,9 @@ function dayPunches(rows){
   const pin=m.pin!=null?npin(r[m.pin]):'',name=m.name!=null?String(r[m.name]||'').trim():'';
   const ti=m.in!=null?pt(r[m.in]):'',to=m.out!=null?pt(r[m.out]):'';
   if(ti&&ti!=='00:00')out.push({pin,name,date,time:ti});
-  if(to&&to!=='00:00')out.push({pin,name,date,time:to})}
+  if(to&&to!=='00:00')out.push({pin,name,date,time:to});
+  /* اليوم اللي وقته 00:00 بنسجّل له صف واحد بالوقت ده عشان يظهر كوقت غير صالح ويتستبعد من الاعتماد */
+  if((ti==='00:00'||to==='00:00')&&!(ti&&ti!=='00:00')&&!(to&&to!=='00:00'))out.push({pin,name,date,time:'00:00'})}
  return out}
 function parseRows(rows){
  const out=[],seen=new Set();const h=hcol(rows),start=h?h.idx+1:0;
