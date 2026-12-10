@@ -189,6 +189,7 @@ function ui(){
  if(S.done&&(!S.save||S.save.st==='ok')){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>✅ تم الاعتماد والحفظ:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}${d.bad?`، و${d.bad} يوم وقتهم غير صالح اتخطى`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
  if(S.save&&S.save.st==='unconfirmed')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⚠️ لسه مش متأكدين إن الحفظ وصل للسحابة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
  if(S.save&&S.save.st==='fail')h+=`<div class="al" style="background:#dc262618;color:var(--bad);border-inline-start-color:var(--bad)"><b>⚠️ الأيام دي مش متحفظة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} لو قفلت الصفحة من غير حفظ هتضيع. <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
+ if(S.note)h+=`<div class="al" style="background:#d9770618;color:var(--warn);border-inline-start-color:var(--warn)">${E(S.note)}</div>`;
  if(!S.rows)return h;
  const L=build(),dates=[...new Set(L.map(g=>g.date))].sort(),punches=L.reduce((s,g)=>s+g.times.length,0);
  const nw=L.filter(g=>g.st==='new').length,nup=L.filter(g=>g.st==='upd').length,nsk=L.filter(g=>g.st==='skip').length,nul=L.filter(g=>g.st==='unlinked').length,nbad=L.filter(badT).length;
@@ -220,8 +221,11 @@ function ui(){
   </table></div></div>`;
  }
  if(nofp&&!uk.length)h+=`<p class="mut">ملاحظة: ${nofp} موظف لسه من غير رقم بصمة في ملفه. لو الأسماء في الملف مطابقة لأسماء الموظفين، المطابقة بتحصل بالاسم تلقائيًا.</p>`;
+ if(!nok&&nsk)h+=`<div class="al" style="background:#d9770618;color:var(--warn);border-inline-start-color:var(--warn)"><b>كل الأيام في الملف مسجلة قبل كده (${nsk} يوم)، فمفيش أيام جديدة تتضاف.</b> لو عايز تحدّث الدخول والانصراف بالأوقات اللي في الملف، اضغط «🔁 اعتمد تحديث الأوقات»، أو اختار «حدّث الدخول والخروج» من القائمة فوق.</div>`;
+ if(!nok&&!nsk&&nul)h+=`<div class="al" style="background:#dc262614;color:var(--bad);border-inline-start-color:var(--bad)"><b>مفيش ولا يوم اتطابق مع موظف (${nul} يوم).</b> ارّبط أرقام البصمة بالموظفين من الجدول اللي تحت، وبعدها اضغط اعتماد.</div>`;
+ if(!nok&&!nsk&&!nul&&nbad)h+=`<div class="al" style="background:#dc262614;color:var(--bad);border-inline-start-color:var(--bad)"><b>مفيش أيام بأوقات صالحة (${nbad} يوم وقتهم 00:00).</b> راجع عمود الوقت في الملف.</div>`;
  h+=`<div class="noprint" style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-  <button class="btn" onclick="devCommit()" ${(nok&&!S.saving)?'':'disabled style="opacity:.5;cursor:default"'}>✅ اعتماد في سجل الحضور (${nok} يوم)</button>
+  ${nok?`<button class="btn" onclick="devCommit()" ${S.saving?'disabled style="opacity:.5;cursor:default"':''}>✅ اعتماد في سجل الحضور (${nok} يوم)</button>`:nsk?`<button class="btn" onclick="devMode('update')">🔁 اعتمد تحديث الأوقات (${nsk} يوم)</button>`:''}
   <span class="mut">جديد ${nw} · تحديث ${nup} · مسجل قبل كده هيتخطى ${nsk}${nul?` · غير مرتبط ${nul}`:''}${nbad?` · وقت غير صالح ${nbad}`:''}</span>
  </div>
  <p class="mut">الاعتماد بيكتب في سجل الحضور بنفس شكل التسجيلات العادية (تأخير وانصراف مبكر وإضافي بيتحسبوا من وردية الموظف). الأيام اللي فيها عطلة رسمية بتتسجل حضور عادي.</p>`;
@@ -233,7 +237,7 @@ function draw(){let el=document.getElementById('devbox');
 /* ===== الأحداث ===== */
 window.devFile=function(inp){
  const fl=inp&&inp.files&&inp.files[0];if(!fl)return;
- S.name=fl.name;S.rows=null;S.err='';S.done=null;S.links={};S.from='';S.to='';draw();
+ S.name=fl.name;S.rows=null;S.err='';S.done=null;S.links={};S.from='';S.to='';S.note='';draw();
  const fr=new FileReader();
  fr.onerror=()=>{S.err='تعذر قراءة الملف. جرّب ترفعه تاني.';draw()};
  if(isTextName(fl.name)){
@@ -245,8 +249,8 @@ window.devFile=function(inp){
   fr.onload=()=>{try{const wb=XLSX.read(fr.result,{type:'array',cellDates:true,codepage:1256});S.rows=parseBook(wb)}catch(e){S.err='تعذر قراءة ملف Excel';draw();return}
    if(!S.rows.length)S.err='مفيش سجلات مقروءة في الملف. اتأكد إن فيه عمود تاريخ، وبعده دخول وخروج (زي القالب)، أو عمود «الميعاد» فيه التاريخ والوقت مع بعض.';draw()};
   fr.readAsArrayBuffer(fl)}};
-window.devRange=function(){const a=document.getElementById('dvf'),b=document.getElementById('dvt');S.from=a?a.value:'';S.to=b?b.value:'';S.done=null;draw()};
-window.devMode=function(m){S.mode=m==='update'?'update':'skip';S.done=null;draw()};
+window.devRange=function(){const a=document.getElementById('dvf'),b=document.getElementById('dvt');S.from=a?a.value:'';S.to=b?b.value:'';S.done=null;S.note='';draw()};
+window.devMode=function(m){S.mode=m==='update'?'update':'skip';S.done=null;S.note='';draw()};
 window.devLink=function(pin,id){if(!pin)return;if(!id)delete S.links[pin];else S.links[pin]=id;S.done=null;draw()};
 window.devReset=function(){S.name='';S.rows=null;S.err='';S.done=null;S.save=null;S.pend=null;S.links={};S.from='';S.to='';draw()};
 /* سبب الفشل بالعربي — بيتعرض في الرسالة بدل ما نقول «تم» على الفاضي */
@@ -308,6 +312,7 @@ window.devRetry=function(){
 };
 window.devCommit=function(){
  if(!S.rows||S.saving)return;
+ S.note='';
  const L=build();let add=0,upd=0,skip=0,noemp=0,pinSet=0,bad=0;const recs=[];
  L.forEach(g=>{
   if(!g.emp){noemp++;return}
@@ -317,7 +322,12 @@ window.devCommit=function(){
   else{const rec={id:uid(),emp:g.emp.name,date:g.date,shift:(typeof empShiftName==='function'&&empShiftName(g.emp.name))||D.shifts[0].name,in:g.in,out:g.out,st:'حضور',src:'device'};D.att.push(rec);recs.push(rec);add++}});
  Object.keys(S.links).forEach(pin=>{const e=(D.emp||[]).find(x=>x.id===S.links[pin]);if(e&&!String(e.fp||'').trim()){e.fp=pin;pinSet++}});
  S.links={};S.save=null;S.done=null;
- if(!(add||upd||pinSet)){if(bad)alert('مفيش أيام بأوقات صالحة في الملف: '+bad+' يوم وقتهم 00:00. راجع عمود الوقت في الملف قبل الاعتماد.');draw();return}
+ if(!(add||upd||pinSet)){
+  S.note=bad?('مفيش أيام بأوقات صالحة في الملف: '+bad+' يوم وقتهم 00:00. راجع عمود الوقت في الملف قبل الاعتماد.')
+   :skip?('كل الأيام في الملف مسجلة قبل كده ('+skip+' يوم)، فمفيش أيام جديدة تتضاف. لو عايز تحدّث الأوقات، غيّر «الأيام المسجلة قبل كده» لـ «حدّث الدخول والخروج» واضغط اعتماد تاني.')
+   :noemp?('مفيش ولا يوم اتطابق مع موظف ('+noemp+' يوم). ارّبط أرقام البصمة بالموظفين من الجدول، وبعدها اضغط اعتماد.')
+   :'مفيش أيام في الفترة المختارة.';
+  draw();return}
  S.pend={add,upd,skip,noemp,pinSet,bad,recs};
  return devSave();};
 
