@@ -24,7 +24,7 @@ const DECLEG=()=>{try{const D=APPX().D();return !!(D&&D.cfg&&D.cfg.decLegacy)}ca
 const modName=m=>(MODS.find(x=>x[0]===m)||[0,m])[1];
 const CH=700000;
 
-let app,auth,db,ME=null,SNAP={},USERS=[],unsubs=[],ready=false,seeding=false,inflight=0,timer=null,pushing=false,again=false,sec=null,rt=null;
+let app,auth,db,ME=null,SNAP={},USERS=[],unsubs=[],ready=false,seeding=false,inflight=0,timer=null,pushing=false,again=false,sec=null,rt=null,rdErr='',rdTimer=null;
 const APPX=()=>window.APP;
 const byO=(a,b)=>(a._o??1e9)-(b._o??1e9)||String(a.id).localeCompare(String(b.id));
 const cj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
@@ -81,10 +81,12 @@ window.hrStoreBytes=()=>{try{const te=new TextEncoder();let b=0,n=0;KEYS.forEach
  const seen=new Set(),walk=o=>{if(!o||typeof o!=='object')return;if(o.fid&&o.size&&!seen.has(o.fid)){seen.add(o.fid);b+=+o.size;return}Object.values(o).forEach(walk)};walk(APPX().D());return b}catch(e){return 0}};
 /* ---------- المزامنة ---------- */
 function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=false}
-function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';APPX().setD(emptyD());
+function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';APPX().setD(emptyD());rdErr='';
  let pend=KEYS.length+1;const done=()=>{if(--pend===0)ready0()};
- KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{uR(s);const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);if(!got){got=true;done()}}))});
- let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{uR(s,1);const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{if(!g){g=true;done()}}));
+ const rerr=er=>{const c=(er&&(er.code||er.message))||'read-failed';if(!rdErr)rdErr=c};
+ KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{uR(s);const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);rerr(er);if(!got){got=true;done()}}))});
+ let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{uR(s,1);const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{rerr(er);if(!g){g=true;done()}}));
+ clearTimeout(rdTimer);rdTimer=setTimeout(()=>{if(!ready&&!rdErr)showLoadFail('slow')},20000);
  if(ME.role==='admin')unsubs.push(onSnapshot(collection(db,'users'),s=>{uR(s);USERS=s.docs.map(d=>({uid:d.id,...d.data()}));if(ready&&cur==='settings'&&!document.querySelector('#uf,#main input:focus'))render()},er=>console.warn('users',er.code)));
 }
 function applyCol(k,snap){if(k==='dec'&&DECLEG())return false;const D=APPX().D();let ch=false;
@@ -96,11 +98,16 @@ function applyCol(k,snap){if(k==='dec'&&DECLEG())return false;const D=APPX().D()
   SNAP[k][id]=js});
  if(ch)D[k].sort(byO);return ch}
 function applySet(s){if(!s.exists())return false;const j=s.data().j;if(!j||j===SNAP.__s)return false;let st;try{st=JSON.parse(j)}catch(e){return false}const legacy=DECLEG();const leg=Array.isArray(st.dec)&&st.dec.length?st.dec:null;if(st.dec&&!legacy)delete st.dec;const D=APPX().D();Object.assign(D,st);SNAP.__s=j;if(leg&&!legacy){const seen=new Set((D.dec||[]).map(x=>x.id));leg.forEach(m=>{if(m&&m.id&&!seen.has(m.id)){D.dec.push(m);seen.add(m.id)}});setTimeout(()=>{try{const lv=level('leg');if(ME&&(ME.role==='admin'||lv==='edit'||lv==='full'))push()}catch(e){}},800)}return true}
+/* الشاشة دي بتظهر بدل ما نعرض تطبيق فاضي أو نكتب بيانات افتراضية فوق اللي على السحابة */
+function showLoadFail(code){clearTimeout(rdTimer);const why=({'permission-denied':'السيرفر رفض القراءة (صلاحيات الحساب)','unauthenticated':'الجلسة انتهت، سجّل دخول تاني','unavailable':'مفيش اتصال بالسيرفر','deadline-exceeded':'السيرفر اتأخر في الرد','slow':'التحميل واخد وقت أطول من المعتاد'})[code]||('السبب: '+(code||'غير معروف'));
+ ov(`<div class="lg"><h2>البيانات ماجاتش من السحابة</h2><p>${esc(why)}</p><p class="lm">مفيش أي بيانات اتعرضت ومفيش أي حاجة اتكتبت في السحابة، عشان ما تشوفش شاشة فاضية تفتكر إن السجلات ضاعت، وما نكتبش بيانات افتراضية فوق بياناتك الحقيقية.</p><button class="btn" id="lfr">حاول تاني</button></div>`);
+ const b=document.getElementById('lfr');if(b)b.onclick=()=>location.reload()}
 async function ready0(){const D=APPX().D();
+ if(rdErr){showLoadFail(rdErr);return}
  const empty=!D.shifts.length&&!D.emp.length&&!D.pols.length&&!D.dept.length;
- if(empty&&ME.role==='admin'){const mode=window._seed||'empty';window._seed=null;const B=mode==='local'?localD():ensureDefaults(emptyD());APPX().setD(ensureDefaults(B));seeding=true;await push();seeding=false}
+ if(empty&&ME.role==='admin'&&!rdErr){const mode=window._seed||'empty';window._seed=null;const B=mode==='local'?localD():ensureDefaults(emptyD());APPX().setD(ensureDefaults(B));seeding=true;await push();seeding=false}
  else ensureDefaults(APPX().D());
- ready=true;hideOv();if(!canView('dash')){const f=['emp','rec','att','payroll','lv','perf','trn','dept','ben','leg'].find(k=>canView(k));if(f)cur=f}startApp();setStatus()}
+ clearTimeout(rdTimer);ready=true;hideOv();if(!canView('dash')){const f=['emp','rec','att','payroll','lv','perf','trn','dept','ben','leg'].find(k=>canView(k));if(f)cur=f}startApp();setStatus()}
 let bn=null;
 function refreshSoon(){clearTimeout(rt);rt=setTimeout(()=>{if(!ready)return;const busy=document.querySelector('#gf,#of,#hf,#ef,#uf,#main input:focus,#main textarea:focus,#main select:focus');if(busy){toast(true);return}toast(false);nav();render()},500)}
 function toast(on){let t=document.getElementById('fbtoast');if(!t){t=document.createElement('div');t.id='fbtoast';t.textContent='🔄 فيه تحديثات جديدة من مستخدم آخر — اضغط للتحديث';t.onclick=()=>{toast(false);nav();render()};document.body.appendChild(t)}t.style.display=on?'block':'none'}
