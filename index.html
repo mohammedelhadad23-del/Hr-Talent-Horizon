@@ -160,7 +160,7 @@ function attScanBad(){const box=document.getElementById('attbad');if(!box)return
 window.attDelBad=function(){attBadPreview()};
 window.attBadPreview=function(){const bad=(D.att||[]).filter(isBadAtt);if(!bad.length){alert('مفيش سجلات وقتها 00:00 دلوقتي.');return}
  const emps=[...new Set(bad.map(a=>a.emp))],ds=bad.map(a=>String(a.date||'')).sort(),from=ds[0]||'-',to=ds[ds.length-1]||'-';
- const srcs=[...new Set(bad.map(a=>a.src||'بدون مصدر'))];window._attBadIds=bad.map(a=>a.id);window._attBadExported=0;
+ const srcs=[...new Set(bad.map(a=>a.src||'بدون مصدر'))];window._attBadIds=bad.map(a=>a.id);window._attBadExported=0;window._attBadArmed=0;
  const sample=bad.slice(0,200).map(a=>`<tr><td>${esc(a.emp)}</td><td>${esc(a.date)}</td><td>${esc(a.in||'')}</td><td>${esc(a.out||'')}</td><td>${esc(a.src||'')}</td></tr>`).join('');
  let o=document.getElementById('badov');if(!o){o=document.createElement('div');o.id='badov';document.body.appendChild(o)}
  o.style.cssText='position:fixed;inset:0;background:#0007;z-index:130;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px';
@@ -185,13 +185,35 @@ window.attBadExport=function(){const ids=new Set(window._attBadIds||[]),rows=(D.
  setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500);
  window._attBadExported=rows.length;const btn=document.getElementById('baddel');if(btn){btn.disabled=false;btn.style.opacity='1'}
  const m=document.getElementById('badmsg');if(m)m.textContent='اتنزلت نسخة فيها '+rows.length+' سجل على جهازك. راجعها، وبعد كده تقدر تحذف نفس السجلات دي.'};
-window.attBadDelete=function(){const ids=new Set(window._attBadIds||[]),rows=(D.att||[]).filter(a=>ids.has(a.id)&&isBadAtt(a));
- if(!rows.length){attBadClose();return}
- if(!window._attBadExported||window._attBadExported<rows.length){alert('نزّل النسخة الأول قبل الحذف.');return}
- const ds=rows.map(a=>String(a.date||'')).sort();
- if(!confirm('هيتم حذف '+rows.length+' سجل حضور من '+ds[0]+' إلى '+ds[ds.length-1]+' (نفس السجلات اللي نزّلت نسختها). متأكد؟'))return;
- const del=new Set(rows.map(a=>a.id));D.att=(D.att||[]).filter(a=>!del.has(a.id));save();attBadClose();render();
- alert('تم حذف '+del.size+' سجل. النسخة CSV محفوظة على جهازك لو احتجت ترجعهم.')}
+/* الحذف: بيتنفذ على السحابة سجل بسجل، وبيستنى تأكيد كل دفعة، وأي رفض بيظهر بسبب واضح بدل ما الشاشة تسكت */
+window.attBadDelete=async function(){
+ const box=document.getElementById('badmsg'),say=(t,c)=>{if(box){box.textContent=t;box.style.color=c||''}};
+ const ids=(window._attBadIds||[]).slice();
+ const rows=(D.att||[]).filter(a=>ids.indexOf(a.id)>-1&&isBadAtt(a));
+ if(!rows.length){say('مفيش سجلات وقتها 00:00 دلوقتي.','var(--mut)');return}
+ if(!window._attBadExported||window._attBadExported<rows.length){say('نزّل النسخة (CSV) الأول قبل الحذف — الزرار اللي فوق.','var(--bad)');return}
+ if(typeof window.hrDelAtt!=='function'){say('الحذف من السحابة مش متاح في الصفحة دي. اتأكد من النت وحدّث الصفحة، وبعدها جرّب تاني.','var(--bad)');return}
+ if(window.hrCanDeleteAtt&&!window.hrCanDeleteAtt()){say('مفيش صلاحية حذف في «الحضور والانصراف» لحسابك. الحذف محتاج صلاحية «كامل (مع الحذف)» — كلّم مدير النظام.','var(--bad)');return}
+ const btn=document.getElementById('baddel');
+ if(!window._attBadArmed){window._attBadArmed=1;if(btn)btn.textContent='متأكد؟ اضغط تاني للحذف';
+  const ds=rows.map(a=>String(a.date||'')).sort();
+  say('هيتم حذف '+rows.length+' سجل من '+ds[0]+' إلى '+ds[ds.length-1]+' من السحابة نهائيًا. اضغط الزرار الأحمر تاني للتأكيد، أو «إلغاء».','var(--warn)');return}
+ window._attBadArmed=0;
+ if(btn){btn.disabled=true;btn.style.opacity='.6';btn.textContent='جارٍ الحذف…'}
+ say('جارٍ الحذف من السحابة… 0 من '+rows.length);
+ const all=rows.map(a=>a.id);const before=await window.hrAttCount();
+ let done=0,err='';
+ try{done=await window.hrDelAtt(all)}catch(e){err=(e&&(e.code||e.message))||String(e)}
+ if(err){
+  const why=/permission/i.test(err)?'السيرفر رفض الحذف (صلاحيات الحساب).':/unavailable|network|offline|failed to get/i.test(err)?'مفيش اتصال بالسحابة.':('سبب: '+err);
+  say('ما اتحذفش أي حاجة. '+why+' مفيش أي سجل اتغير في السحابة.','var(--bad)');
+  if(btn){btn.disabled=false;btn.style.opacity='1';btn.textContent='احذف السجلات دي'}
+  return}
+ const after=await window.hrAttCount();
+ const gone=new Set(all);D.att=(D.att||[]).filter(a=>!gone.has(a.id));
+ if(window.hrForgetSnap)window.hrForgetSnap('att',all);
+ say('تم حذف '+done+' سجل من السحابة'+(after>=0?' — السجلات المتبقية على السحابة: '+after:'')+'. نسخة CSV على جهازك لو احتجت ترجعهم.','var(--ok)');
+ setTimeout(()=>{try{attBadClose();render()}catch(e){}},3000)}
 function generic(k){
 const m=M[k],cols=m.cols;
 const inp=c=>{const[id,l,t,o]=c;const op=typeof o==='function'?o():o;
