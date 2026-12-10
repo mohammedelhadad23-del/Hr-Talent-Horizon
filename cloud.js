@@ -42,7 +42,7 @@ function boot(){
  injectCss();
  try{app=initializeApp(FIREBASE_CONFIG);auth=getAuth(app);db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}
  catch(e){ov('<div class="lg"><h2>خطأ في إعدادات Firebase</h2><p class="lm">راجع ملف firebase-config.js</p></div>');return}
- onAuthStateChanged(auth,u=>{if(!u){teardown();ME=null;showLogin()}else onUser(u)});
+ onAuthStateChanged(auth,u=>{if(!u){teardown();ME=null;window.ME=null;showLogin()}else onUser(u)});
  addEventListener('online',setStatus);addEventListener('offline',setStatus);
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();window._ip=e;if(ME&&ready)nav()});
 }
@@ -70,7 +70,7 @@ async function onUser(u){ov('<div class="lg"><p style="text-align:center">جار
  try{const ps=await getDoc(doc(db,'users',u.uid));
   if(!ps.exists()){const mi=await getDoc(doc(db,'meta','init'));if(!mi.exists()){showBootstrap(u);return}showBlocked('حسابك لسه ما اتفعّلش. كلّم مدير النظام.');return}
   const p=ps.data();if(p.active===false){showBlocked('تم إيقاف حسابك. كلّم مدير النظام.');return}
-  ME={uid:u.uid,email:u.email,...p};if(p.role==='employee'){teardown();showSelf();return}startSync()}
+  ME={uid:u.uid,email:u.email,...p};window.ME=ME;if(p.role==='employee'){teardown();showSelf();return}startSync()}
  catch(e){showBlocked('تعذر الاتصال بقاعدة البيانات: '+(e.message||e))}}
 window.fbLogout=()=>signOut(auth);
 
@@ -80,7 +80,7 @@ const uW=n=>{try{window.hrUse&&hrUse.w(n)}catch(e){}},uD=n=>{try{window.hrUse&&h
 window.hrStoreBytes=()=>{try{const te=new TextEncoder();let b=0,n=0;KEYS.forEach(k=>Object.values(SNAP[k]||{}).forEach(j=>{b+=te.encode(j).length+60;n++}));b+=te.encode(SNAP.__s||'').length;
  const seen=new Set(),walk=o=>{if(!o||typeof o!=='object')return;if(o.fid&&o.size&&!seen.has(o.fid)){seen.add(o.fid);b+=+o.size;return}Object.values(o).forEach(walk)};walk(APPX().D());return b}catch(e){return 0}};
 /* ---------- المزامنة ---------- */
-function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=false}
+function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=false;window.ME=null}
 function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';APPX().setD(emptyD());rdErr='';
  let pend=KEYS.length+1;const done=()=>{if(--pend===0)ready0()};
  const rerr=er=>{const c=(er&&(er.code||er.message))||'read-failed';if(!rdErr)rdErr=c};
