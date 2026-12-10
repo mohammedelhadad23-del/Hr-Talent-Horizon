@@ -1,7 +1,7 @@
 /* طبقة السحابة: Firebase Auth + Firestore (مزامنة لحظية) + الصلاحيات */
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer,getCountFromServer} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec'];
 const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
@@ -276,3 +276,17 @@ async function showSelf(msg){
    catch(e){bi.disabled=bo.disabled=false;m.textContent=e&&e.code==='permission-denied'?'مش مسموح لك بالتسجيل. اتأكد إن حسابك مربوط بموظف، أو إن قواعد Firestore اتحدّثت.':e&&e.code==='timeout'?'التأكيد اتأخر. افتح القائمة تحت وتأكد لو التسجيل ظهر قبل ما تعيد.':'تعذر التسجيل: '+(e.message||e)}},
    err=>{bi.disabled=bo.disabled=false;m.textContent=err.code===1?'الموقع مرفوض. فعّل إذن الموقع للمتصفح من الإعدادات وجرّب تاني.':'تعذر تحديد الموقع. اتأكد إن GPS شغال.'},{enableHighAccuracy:true,timeout:25000,maximumAge:0})};
  $('#ci').onclick=go('in');$('#co').onclick=go('out')}
+/* ---------- حذف سجلات الحضور من السحابة: كل دفعة بنستنى تأكيدها، والرفض بيرجع بسبب واضح ---------- */
+window.hrCanDeleteAtt=()=>{try{return !!ME&&level('att')==='full'}catch(e){return false}};
+window.hrAttCount=async function(){try{const c=await getCountFromServer(collection(db,'hr_att'));return c.data().count}catch(e){return -1}};
+window.hrDelAtt=async function(ids){
+ if(!ME)throw new Error('not-signed-in');
+ const arr=(ids||[]).filter(Boolean);if(!arr.length)return 0;
+ if(level('att')!=='full')throw new Error('no-permission');
+ let n=0;
+ for(let i=0;i<arr.length;i+=400){
+  const b=writeBatch(db);arr.slice(i,i+400).forEach(id=>b.delete(doc(db,'hr_att',id)));
+  await b.commit();n+=Math.min(400,arr.length-i);
+ }
+ return n};
+window.hrForgetSnap=function(k,ids){(ids||[]).forEach(id=>{try{delete SNAP[k][id]}catch(e){}})};
