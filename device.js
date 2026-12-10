@@ -34,7 +34,7 @@ function pd(c){
  if(m){const a=+m[1],b=+m[2];return m[3]+'-'+pad2(b)+'-'+pad2(a)} /* يوم/شهر/سنة زي ما الجهاز بيصدّر */
  return''}
 function pt(c){
- if(c instanceof Date){if(isNaN(c))return'';const h=c.getHours(),mi=c.getMinutes();if(c.getFullYear()<1900||h||mi)return pad2(h)+':'+pad2(mi);return''}
+ if(c instanceof Date){if(isNaN(c))return'';const h=c.getHours(),mi=c.getMinutes();if(!h&&!mi)return'';return pad2(h)+':'+pad2(mi)}
  if(typeof c==='number'){if(c>=0&&c<1){const t=Math.round(c*1440)%1440;return pad2(Math.floor(t/60))+':'+pad2(t%60)}return''}
  const s=String(c==null?'':c).trim();if(!s)return'';
  let m=s.match(AMPM);if(m)return h24(m[1],m[3])+':'+m[2];
@@ -75,7 +75,7 @@ function byPos(r){
  if(!date){
   for(let j=0;j<r.length;j++){const d=pd(r[j]);if(d){date=d;break}}}
  if(!time){
-  for(let j=0;j<r.length;j++){if(pdt(r[j]))continue;const t=pt(r[j]);if(t){time=t;break}}}
+  for(let j=0;j<r.length;j++){if(pdt(r[j]))continue;const t=pt(r[j]);if(t&&t!=='00:00'){time=t;break}}}
  for(let j=0;j<r.length;j++){const v=String(r[j]==null?'':r[j]).trim();if(/^\d{1,10}$/.test(v)){pin=npin(v);break}}
  for(let j=0;j<r.length;j++){const v=String(r[j]==null?'':r[j]).trim();if(/^[A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF .'\-]{1,40}$/.test(v)&&!isState(v)&&!isJunk(v)&&!/^\d/.test(v)){name=v;break}}
  if(!date||!time)return null;
@@ -116,11 +116,15 @@ function empByName(nm){
  const ex=(D.emp||[]).filter(e=>nz(e.name)===q);if(ex.length===1)return ex[0];
  const part=(D.emp||[]).filter(e=>{const a=nz(e.name);return a.length>=6&&q.length>=6&&(a.indexOf(q)>-1||q.indexOf(a)>-1)});
  return part.length===1?part[0]:null}
+const badT=g=>{const i=String((g&&g.in)||'').trim(),o=String((g&&g.out)||'').trim();return i==='00:00'&&(o===''||o==='00:00')};
 function build(){
  const P=S.rows||[],g={};
+ /* اسم واحد مع أرقام بصمة مختلفة = عمود اسم مش موثوق، فمنطابقش بالاسم عشان كل الصفوف ما تتحولش لموظف واحد */
+ const nmPin={};P.forEach(p=>{const q=nz(p.name);if(!q)return;(nmPin[q]=nmPin[q]||new Set()).add(String(p.pin||''))});
  P.forEach(p=>{
   if(S.from&&p.date<S.from)return;if(S.to&&p.date>S.to)return;
-  let e=empByPin(p.pin)||empByName(p.name)||null;
+  const q0=nz(p.name),amb=!!(q0&&nmPin[q0]&&nmPin[q0].size>1);
+  let e=empByPin(p.pin)||(amb?null:empByName(p.name))||null;
   if(!e&&S.links[p.pin])e=(D.emp||[]).find(x=>x.id===S.links[p.pin])||null;
   const key=e?'e:'+e.id+'|'+p.date:'x:'+(p.pin||nz(p.name))+'|'+p.date;
   const G=g[key]||(g[key]={emp:e,pin:p.pin,name:p.name,date:p.date,times:[]});
@@ -157,13 +161,14 @@ function ui(){
  </div>`;
  if(S.err)h+=`<div class="al" style="color:var(--bad);border-inline-start-color:var(--bad)">${E(S.err)}</div>`;
  if(S.save&&S.save.st==='saving')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⏳ جارٍ الحفظ في سجل الحضور…</b> بنستنى تأكيد الحفظ. متقفلش الصفحة قبل ما تظهر رسالة إن الحفظ خلص.</div>`;
- if(S.done&&(!S.save||S.save.st==='ok')){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>✅ تم الاعتماد والحفظ:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
+ if(S.done&&(!S.save||S.save.st==='ok')){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>✅ تم الاعتماد والحفظ:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}${d.bad?`، و${d.bad} يوم وقتهم غير صالح اتخطى`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
  if(S.save&&S.save.st==='unconfirmed')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⚠️ لسه مش متأكدين إن الحفظ وصل للسحابة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
  if(S.save&&S.save.st==='fail')h+=`<div class="al" style="background:#dc262618;color:var(--bad);border-inline-start-color:var(--bad)"><b>⚠️ الأيام دي مش متحفظة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} لو قفلت الصفحة من غير حفظ هتضيع. <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
  if(!S.rows)return h;
  const L=build(),dates=[...new Set(L.map(g=>g.date))].sort(),punches=L.reduce((s,g)=>s+g.times.length,0);
- const nw=L.filter(g=>g.st==='new').length,nup=L.filter(g=>g.st==='upd').length,nsk=L.filter(g=>g.st==='skip').length,nul=L.filter(g=>g.st==='unlinked').length;
+ const nw=L.filter(g=>g.st==='new').length,nup=L.filter(g=>g.st==='upd').length,nsk=L.filter(g=>g.st==='skip').length,nul=L.filter(g=>g.st==='unlinked').length,nbad=L.filter(badT).length;
  h+=`<div class="al" style="background:var(--accb);color:var(--acc);border-inline-start-color:var(--acc)">الملف: <b>${E(S.name)}</b> · ${punches} بصمة · ${dates.length} يوم من ${E(dates[0]||'-')} إلى ${E(dates[dates.length-1]||'-')} · ${L.filter(g=>g.emp).length} سجل لموظفين${nul?` · <b>${nul} سجل برقم بصمة غير مرتبط</b>`:''}</div>`;
+ if(nbad)h+=`<div class="al" style="background:#dc262614;color:var(--bad);border-inline-start-color:var(--bad)"><b>⚠️ ${nbad} يوم في الملف وقته 00:00 (وقت مش حقيقي).</b> الأيام دي مش هتتعتمد، عشان ما نسجلش حضور بأوقات غلط. راجع عمود الوقت في الملف اللي طلعته من الجهاز، أو اطلع التقرير من ZKTime ← Attendance Records.</div>`;
  if(!L.length)return h+`<p class="mut">مفيش سجلات في الفترة المختارة.</p>`;
  h+=`<div class="noprint" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:12px 0">
   <label>من تاريخ<input type="date" id="dvf" value="${E(S.from||dates[0]||'')}" onchange="devRange()"></label>
@@ -190,7 +195,7 @@ function ui(){
  if(nofp&&!uk.length)h+=`<p class="mut">ملاحظة: ${nofp} موظف لسه من غير رقم بصمة في ملفه. لو الأسماء في الملف مطابقة لأسماء الموظفين، المطابقة بتحصل بالاسم تلقائيًا.</p>`;
  h+=`<div class="noprint" style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
   <button class="btn" onclick="devCommit()" ${(nw+nup&&!S.saving)?'':'disabled style="opacity:.5;cursor:default"'}>✅ اعتماد في سجل الحضور (${nw+nup} يوم)</button>
-  <span class="mut">جديد ${nw} · تحديث ${nup} · مسجل قبل كده هيتخطى ${nsk}${nul?` · غير مرتبط ${nul}`:''}</span>
+  <span class="mut">جديد ${nw} · تحديث ${nup} · مسجل قبل كده هيتخطى ${nsk}${nul?` · غير مرتبط ${nul}`:''}${nbad?` · وقت غير صالح ${nbad}`:''}</span>
  </div>
  <p class="mut">الاعتماد بيكتب في سجل الحضور بنفس شكل التسجيلات العادية (تأخير وانصراف مبكر وإضافي بيتحسبوا من وردية الموظف). الأيام اللي فيها عطلة رسمية بتتسجل حضور عادي.</p>`;
  return h}
@@ -262,7 +267,7 @@ function devSave(){
    }
   }else res=devVerifyLocal(ids);
   S.saving=false;
-  if(res&&res.ok){S.save={st:'ok'};S.done={add:S.pend.add,upd:S.pend.upd,skip:S.pend.skip,noemp:S.pend.noemp,pinSet:S.pend.pinSet}}
+  if(res&&res.ok){S.save={st:'ok'};S.done={add:S.pend.add,upd:S.pend.upd,skip:S.pend.skip,noemp:S.pend.noemp,pinSet:S.pend.pinSet,bad:S.pend.bad||0}}
   else{S.done=null;S.save={st:res&&res.unconfirmed?'unconfirmed':'fail',reason:(res&&res.reason)||'unknown'}}
   draw();
  })();
@@ -274,16 +279,17 @@ window.devRetry=function(){
 };
 window.devCommit=function(){
  if(!S.rows||S.saving)return;
- const L=build();let add=0,upd=0,skip=0,noemp=0,pinSet=0;const recs=[];
+ const L=build();let add=0,upd=0,skip=0,noemp=0,pinSet=0,bad=0;const recs=[];
  L.forEach(g=>{
   if(!g.emp){noemp++;return}
+  if(badT(g)){bad++;return}
   if(g.st==='skip'){skip++;return}
   if(g.ex){if(g.in)g.ex.in=g.in;if(g.out)g.ex.out=g.out;if(g.ex.st==='غياب')g.ex.st='حضور';g.ex.src='device';upd++}
   else{const rec={id:uid(),emp:g.emp.name,date:g.date,shift:(typeof empShiftName==='function'&&empShiftName(g.emp.name))||D.shifts[0].name,in:g.in,out:g.out,st:'حضور',src:'device'};D.att.push(rec);recs.push(rec);add++}});
  Object.keys(S.links).forEach(pin=>{const e=(D.emp||[]).find(x=>x.id===S.links[pin]);if(e&&!String(e.fp||'').trim()){e.fp=pin;pinSet++}});
  S.links={};S.save=null;S.done=null;
- if(!(add||upd||pinSet)){draw();return}
- S.pend={add,upd,skip,noemp,pinSet,recs};
+ if(!(add||upd||pinSet)){if(bad)alert('مفيش أيام بأوقات صالحة في الملف: '+bad+' يوم وقتهم 00:00. راجع عمود الوقت في الملف قبل الاعتماد.');draw();return}
+ S.pend={add,upd,skip,noemp,pinSet,bad,recs};
  return devSave();};
 
 window.devIngest=function(rows,name){S.name=name||'';S.rows=(rows||[]).slice();S.err=S.rows.length?'':'مفيش سجلات في الفترة دي.';S.done=null;S.save=null;S.pend=null;S.links={};S.from='';S.to='';window._at='dev';render()};
