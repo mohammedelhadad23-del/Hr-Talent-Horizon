@@ -382,13 +382,30 @@ for(let d=1;d<=end;d++){const dt=`${mo}-${p2(d)}`;if(e.start&&dt<e.start)continu
 if(r&&(r.st==='حضور'||r.st==='مأمورية')){st=r.st;try{i=dayInfo(r)||i}catch(err){}}else if(r&&isHol(dt)&&(r.st==='غياب'||r.st==='إذن'))st='عطلة رسمية';else if(r)st=r.st==='غياب'?'غياب':r.st;else if(wd===rest)st='راحة';else if(isHol(dt))st='عطلة رسمية';
 else if((D.lv||[]).some(l=>l.emp===e.name&&l.st==='معتمدة'&&l.from<=dt&&dt<=l.to))st='إجازة';else st='غياب (غير موجود)';
 out.push({dt,wd,r,st,i})}return out}
-function attExtra(){const t=window._at=window._at||'log';
-$('#main').querySelector('h2').insertAdjacentHTML('afterend',`<div class="noprint" style="margin-bottom:12px">${[['log','سجل الحضور'],['imp','استيراد كشف Excel'],['rep','تقرير الموظفين الشهري'],['shf','الورديات والمواعيد']].map(([k,l])=>`<button class="btn ${t===k?'':'g'}" onclick="_at='${k}';render()">${l}</button>`).join(' ')}</div>`);
+/* مكان واحد لإدخال الحضور: ملف جهاز بصمة أو كشف أو قالب — وكلهم على نفس المعاينة والاعتماد */
+function inBox(){return `<div class="box noprint"><h3>إدخال الحضور والانصراف</h3>
+<p class="mut">كل سجلات الحضور بتدخل من هنا: ملف من جهاز البصمة، أو كشف Excel/CSV، أو قالب بتنزّله وتملاه وترجعه. أي ملف بيعدي على معاينة الأول، ومفيش أي حاجة بتتحفظ على السحابة غير لما تدوس «اعتماد في سجل الحضور».</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0">
+ <label class="btn" style="flex-direction:row;font-size:15px;color:#fff;cursor:pointer">⬆ ارفع ملف الحضور<input type="file" hidden accept=".xls,.xlsx,.csv,.txt,.dat" onchange="devFile(this)"></label>
+ <button class="btn s g" onclick="attTpl()">⬇ نزّل قالب فاضي</button>
+ <span class="mut">المقبول: xls، xlsx، csv، txt، dat</span></div>
+<details class="mut" style="line-height:1.9"><summary style="cursor:pointer">إيه شكل الملف المقبول؟</summary>
+<ul style="padding-inline-start:20px;margin:8px 0">
+<li><b>القالب:</b> أعمدة: رقم البصمة، الاسم، التاريخ، الحضور، الانصراف. التاريخ 2026-12-01 والوقت 08:00 (٢٤ ساعة).</li>
+<li><b>تصدير جهاز البصمة:</b> عمود «الميعاد» فيه التاريخ والوقت مع بعض، زي 22/11/2026 08:00 ص.</li>
+<li><b>بصمات خام:</b> رقم البصمة + التاريخ + الوقت، سطر لكل بصمة.</li>
+<li>أي يوم مالوش وقت حقيقي (00:00) بيتمنع قبل الاعتماد.</li></ul></details></div>`}
+window.attTpl=function(){const head='رقم البصمة,الاسم,التاريخ,الحضور,الانصراف\n';
+ const ex='1140,محمد احمد السيد الحد,2026-12-01,08:00,17:00\n1141,احمد علي حسني عبدالج,2026-12-01,08:15,17:05\n';
+ const b=new Blob(['\uFEFF'+head+ex],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');
+ a.href=u;a.download='attendance-template.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500)};
+function attExtra(){if(window._at==='imp'||window._at==='dev')window._at='in';const t=window._at=window._at||'log';
+$('#main').querySelector('h2').insertAdjacentHTML('afterend',`<div class="noprint" style="margin-bottom:12px">${[['log','سجل الحضور'],['in','إدخال الحضور'],['rep','تقرير الموظفين الشهري'],['shf','الورديات والمواعيد']].map(([k,l])=>`<button class="btn ${t===k?'':'g'}" onclick="_at='${k}';render()">${l}</button>`).join(' ')}</div>`);
 if(t==='log')$('#main').querySelector('h2').insertAdjacentHTML('afterend',`<div class="mut" id="attcnt" style="margin:-6px 0 10px">عدد سجلات الحضور المحفوظة: ${(D.att||[]).length}</div>`);
 if(t==='log'){$('#main').querySelector('h2').insertAdjacentHTML('afterend','<div id="attbad" style="margin:-4px 0 10px"></div>');attScanBad()}
 
 if(t!=='log')$('#fm').parentElement.style.display='none';else genFilter('att');
-if(t==='shf')$('#main').insertAdjacentHTML('beforeend',shfBox());if(t==='imp')$('#main').insertAdjacentHTML('beforeend',impBox());if(t==='rep'){$('#main').insertAdjacentHTML('beforeend',repBox());repRun()}}
+if(t==='shf')$('#main').insertAdjacentHTML('beforeend',shfBox());if(t==='in')$('#main').insertAdjacentHTML('beforeend',inBox());if(t==='rep'){$('#main').insertAdjacentHTML('beforeend',repBox());repRun()}}
 const impBoxOld=()=>`<div class="box noprint"><h3>استيراد كشف حضور من Excel</h3><p class="mut">الصف الأول عناوين الأعمدة: رقم البصمة، الاسم، التاريخ، الدخول، الخروج، التأخير (دقائق)، الانصراف المبكر (دقائق)، الإضافي (ساعات أو ساعة:دقيقة)، الإدارة. الموظف بيتحدد برقم البصمة (أو الاسم لو البصمة غير موجودة). أي خانة تأخير أو انصراف مبكر أو إضافي فاضية بتتحسب من الدخول والخروج. الأيام اللي الموظف مش موجود فيها بتظهر كغياب في تقرير الموظفين.</p><input type="file" accept=".xlsx,.xls,.csv" onchange="impSheet(this)"></div><div class="box noprint"><h3>استيراد بصمات خام</h3><p class="mut">ملف فيه رقم البصمة والتاريخ والوقت فقط. أول بصمة حضور وآخر بصمة انصراف.</p><input type="file" accept=".xlsx,.xls,.csv,.txt,.dat" onchange="impAtt(this)"></div>`;
 /* لو الملف تصدير من برنامج البصمة (عمود تاريخ ووقت واحد) بنوديه على شاشة معاينة البصمات
    عشان يشوف الأيام قبل الاعتماد ويظبط الأرقام غير المرتبطة، بدل ما يستورد على طول */
