@@ -387,7 +387,7 @@ function inBox(){return `<div class="box noprint"><h3>إدخال الحضور و
 <p class="mut">كل سجلات الحضور بتدخل من هنا: ملف من جهاز البصمة، أو كشف Excel/CSV، أو قالب بتنزّله وتملاه وترجعه. أي ملف بيعدي على معاينة الأول، ومفيش أي حاجة بتتحفظ على السحابة غير لما تدوس «اعتماد في سجل الحضور».</p>
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0">
  <label class="btn" style="flex-direction:row;font-size:15px;color:#fff;cursor:pointer">⬆ ارفع ملف الحضور<input type="file" hidden accept=".xls,.xlsx,.csv,.txt,.dat" onchange="devFile(this)"></label>
- <button class="btn s g" onclick="attTpl()">⬇ نزّل قالب فاضي</button>
+ <button class="btn s g" onclick="attTplCsv()">⬇ نزّل قالب فاضي</button>
  <span class="mut">المقبول: xls، xlsx، csv، txt، dat</span></div>
 <details class="mut" style="line-height:1.9"><summary style="cursor:pointer">إيه شكل الملف المقبول؟</summary>
 <ul style="padding-inline-start:20px;margin:8px 0">
@@ -395,7 +395,7 @@ function inBox(){return `<div class="box noprint"><h3>إدخال الحضور و
 <li><b>تصدير جهاز البصمة:</b> عمود «الميعاد» فيه التاريخ والوقت مع بعض، زي 22/11/2026 08:00 ص.</li>
 <li><b>بصمات خام:</b> رقم البصمة + التاريخ + الوقت، سطر لكل بصمة.</li>
 <li>أي يوم مالوش وقت حقيقي (00:00) بيتمنع قبل الاعتماد.</li></ul></details></div>`}
-window.attTpl=function(){const head='رقم البصمة,الاسم,التاريخ,الحضور,الانصراف\n';
+window.attTplCsv=function(){const head='رقم البصمة,الاسم,التاريخ,الحضور,الانصراف\n';
  const ex='1140,محمد احمد السيد الحد,2026-12-01,08:00,17:00\n1141,احمد علي حسني عبدالج,2026-12-01,08:15,17:05\n';
  const b=new Blob(['\uFEFF'+head+ex],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');
  a.href=u;a.download='attendance-template.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500)};
