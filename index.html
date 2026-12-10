@@ -155,8 +155,43 @@ function attScanBad(){const box=document.getElementById('attbad');if(!box)return
  if(tbl)[...tbl.rows].forEach((r,i)=>{if(!i)return;const c=r.cells;if(!c||c.length<6)return;const inT=(c[3].textContent||'').trim(),outT=(c[4].textContent||'').trim();
   if(inT==='00:00'&&(outT==='00:00'||outT==='')){n++;r.style.background='#fee2e2';if(!/وقت غير صالح/.test(c[5].textContent))c[5].insertAdjacentHTML('beforeend',' <span class="tag b">وقت غير صالح</span>')}});
  const tot=(D.att||[]).filter(isBadAtt).length;
- box.innerHTML=tot?`<div class="al" style="background:#dc262614;border-inline-start-color:var(--bad);color:var(--bad)"><b>فيه ${tot} سجل حضور وقته 00:00 (وقت مش حقيقي).</b> السجلات دي جاية من ملف مفيهوش أوقات صحيحة، وبتخلي التأخير والإضافي والمرتبات غلط. <button class="btn s r noprint" onclick="attDelBad()">احذف ${tot} سجل وقتهم غير صالح</button></div>`:''}
-window.attDelBad=function(){const bad=(D.att||[]).filter(isBadAtt);if(!bad.length)return;if(!confirm('هيتم حذف '+bad.length+' سجل حضور كل أوقاتهم 00:00 (مش أوقات حقيقية). الأيام دي هتترجع تتحسب من جديد بعد ما تعتمد ملف فيه أوقات صح. متأكد؟'))return;const ids=new Set(bad.map(a=>a.id));D.att=(D.att||[]).filter(a=>!ids.has(a.id));save();render()}
+ box.innerHTML=tot?`<div class="al" style="background:#dc262614;border-inline-start-color:var(--bad);color:var(--bad)"><b>فيه ${tot} سجل حضور وقته 00:00 (وقت مش حقيقي).</b> السجلات دي جاية من ملف مفيهوش أوقات صحيحة، وبتخلي التأخير والإضافي والمرتبات غلط. <button class="btn s noprint" onclick="attBadPreview()">راجع السجلات دي (${tot})</button></div>`:''}
+/* مراجعة قبل أي حذف: بنعرض المجموعة بالظبط (عدد/موظفين/مدى تاريخي/عينة)، بننزّل نسخة، وبعدها بس نقدر نحذف نفس المعرفات دي */
+window.attDelBad=function(){attBadPreview()};
+window.attBadPreview=function(){const bad=(D.att||[]).filter(isBadAtt);if(!bad.length){alert('مفيش سجلات وقتها 00:00 دلوقتي.');return}
+ const emps=[...new Set(bad.map(a=>a.emp))],ds=bad.map(a=>String(a.date||'')).sort(),from=ds[0]||'-',to=ds[ds.length-1]||'-';
+ const srcs=[...new Set(bad.map(a=>a.src||'بدون مصدر'))];window._attBadIds=bad.map(a=>a.id);window._attBadExported=0;
+ const sample=bad.slice(0,200).map(a=>`<tr><td>${esc(a.emp)}</td><td>${esc(a.date)}</td><td>${esc(a.in||'')}</td><td>${esc(a.out||'')}</td><td>${esc(a.src||'')}</td></tr>`).join('');
+ let o=document.getElementById('badov');if(!o){o=document.createElement('div');o.id='badov';document.body.appendChild(o)}
+ o.style.cssText='position:fixed;inset:0;background:#0007;z-index:130;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px';
+ o.innerHTML=`<div style="background:#fff;max-width:920px;width:100%;border-radius:14px;padding:18px;text-align:start;box-shadow:0 10px 40px #0004">
+  <h3 style="margin:0 0 8px">مراجعة السجلات اللي وقتها 00:00</h3>
+  <div class="mut" style="line-height:2">العدد: <b>${bad.length}</b> سجل · الموظفون: <b>${emps.length}</b> · من <b>${esc(from)}</b> إلى <b>${esc(to)}</b> · المصدر: ${srcs.map(esc).join('، ')}.<br>
+  الشرط اللي اتحددت بيه: دخول 00:00 وانصراف فاضي أو 00:00. مفيش حذف بيحصل غير بعد ما تنزّل نسخة من السجلات دي، والحذف بيتم على نفس المعرفات المعروضة بس.</div>
+  <div style="max-height:280px;overflow:auto;margin:12px 0"><table style="width:100%"><tr><th>الموظف</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th><th>المصدر</th></tr>${sample}</table></div>
+  ${bad.length>200?`<p class="mut">المعروض أول 200 من ${bad.length}.</p>`:''}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+   <button class="btn s" onclick="attBadExport()">⬇ نزّل نسخة (CSV) من ${bad.length} سجل</button>
+   <button class="btn s r" id="baddel" disabled style="opacity:.5" onclick="attBadDelete()">احذف السجلات دي</button>
+   <button class="btn s g" onclick="attBadClose()">إلغاء</button></div>
+  <p class="mut" id="badmsg" style="margin:10px 0 0"></p></div>`};
+window.attBadClose=function(){const o=document.getElementById('badov');if(o)o.remove()};
+window.attBadExport=function(){const ids=new Set(window._attBadIds||[]),rows=(D.att||[]).filter(a=>ids.has(a.id)&&isBadAtt(a));if(!rows.length)return;
+ try{localStorage.setItem('att_bad_bak_'+Date.now(),JSON.stringify(rows))}catch(e){}
+ const head='emp,date,in,out,st,shift,src,id\n';
+ const csv='\uFEFF'+head+rows.map(a=>[a.emp,a.date,a.in||'',a.out||'',a.st||'',a.shift||'',a.src||'',a.id].map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const b=new Blob([csv],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');
+ a.href=u;a.download='attendance-00-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv';document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500);
+ window._attBadExported=rows.length;const btn=document.getElementById('baddel');if(btn){btn.disabled=false;btn.style.opacity='1'}
+ const m=document.getElementById('badmsg');if(m)m.textContent='اتنزلت نسخة فيها '+rows.length+' سجل على جهازك. راجعها، وبعد كده تقدر تحذف نفس السجلات دي.'};
+window.attBadDelete=function(){const ids=new Set(window._attBadIds||[]),rows=(D.att||[]).filter(a=>ids.has(a.id)&&isBadAtt(a));
+ if(!rows.length){attBadClose();return}
+ if(!window._attBadExported||window._attBadExported<rows.length){alert('نزّل النسخة الأول قبل الحذف.');return}
+ const ds=rows.map(a=>String(a.date||'')).sort();
+ if(!confirm('هيتم حذف '+rows.length+' سجل حضور من '+ds[0]+' إلى '+ds[ds.length-1]+' (نفس السجلات اللي نزّلت نسختها). متأكد؟'))return;
+ const del=new Set(rows.map(a=>a.id));D.att=(D.att||[]).filter(a=>!del.has(a.id));save();attBadClose();render();
+ alert('تم حذف '+del.size+' سجل. النسخة CSV محفوظة على جهازك لو احتجت ترجعهم.')}
 function generic(k){
 const m=M[k],cols=m.cols;
 const inp=c=>{const[id,l,t,o]=c;const op=typeof o==='function'?o():o;
