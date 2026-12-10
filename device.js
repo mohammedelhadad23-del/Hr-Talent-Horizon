@@ -168,14 +168,15 @@ const STAG={new:['جديد',''],skip:['هيتخطى','w'],upd:['هيتحدّث',
 function empOpts(sel){return '<option value="">— اختار الموظف —</option>'+(D.emp||[]).map(e=>`<option value="${e.id}" ${sel===e.id?'selected':''}>${E(e.name)}${e.fp?' ('+E(e.fp)+')':''}</option>`).join('')}
 function ui(){
  const nofp=(D.emp||[]).filter(e=>!String(e.fp||'').trim()).length;
- let h=`<h3>📥 استيراد سجل من جهاز البصمة (ZKTeco / ZKTime)</h3>
+ let h=`<h3>📥 معاينة الملف قبل الاعتماد</h3>
+ <details class="mut" style="margin:6px 0"><summary style="cursor:pointer">إزاي أطلّع الملف من جهاز البصمة؟</summary>
  <p class="mut">الصفحة دي بتقرا الملف اللي بيتطلّع من جهاز البصمة نفسه أو من برنامج ZKTime على الكمبيوتر. مفيش ربط مباشر بالجهاز، يعني إنت بتطلّع الملف الأول وترفعه هنا.</p>
  <ol class="mut" style="padding-inline-start:22px;line-height:2;margin:10px 0">
   <li><b>من الجهاز:</b> وصّل فلاشة USB بالجهاز ← قائمة <b>USB</b> (أو Pen Drive) ← <b>تنزيل سجلات الحضور</b> ← بيتحفظ ملف <b>attlog.dat</b> في فولدر <b>ATT_LOG</b> على الفلاشة.</li>
   <li><b>أو من ZKTime على الكمبيوتر:</b> «Get Data» لسحب السجلات من الجهاز ← تقرير <b>Attendance Records</b> ← تصدير <b>Excel</b> أو <b>CSV</b> أو <b>Text</b>.</li>
   <li>انقل الملف على الموبايل أو الكمبيوتر، وارفعه من الزرار اللي تحت.</li>
   <li>راجع المعاينة: أول بصمة في اليوم = حضور، وآخر بصمة = انصراف. وبعدين اضغط <b>اعتماد في سجل الحضور</b>.</li>
- </ol>
+ </ol></details>
  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0">
   <label class="btn" style="flex-direction:row;font-size:15px;color:#fff;cursor:pointer">⬆ اختار ملف السجلات<input type="file" hidden accept=".dat,.txt,.csv,.tsv,.log,.xls,.xlsx" onchange="devFile(this)"></label>
   <span class="mut">المقبول: attlog.dat، txt، csv، xls، xlsx</span>
@@ -221,7 +222,9 @@ function ui(){
  </div>
  <p class="mut">الاعتماد بيكتب في سجل الحضور بنفس شكل التسجيلات العادية (تأخير وانصراف مبكر وإضافي بيتحسبوا من وردية الموظف). الأيام اللي فيها عطلة رسمية بتتسجل حضور عادي.</p>`;
  return h}
-function draw(){const el=document.getElementById('devbox');if(el)el.innerHTML=ui()}
+function draw(){let el=document.getElementById('devbox');
+ if(!el){if(window._at!=='in')return;const m=document.getElementById('main');if(!m)return;m.insertAdjacentHTML('beforeend','<div id="devbox"></div>');el=document.getElementById('devbox')}
+ if(el)el.innerHTML=ui()}
 
 /* ===== الأحداث ===== */
 window.devFile=function(inp){
@@ -324,5 +327,5 @@ const oa=attExtra;
 attExtra=function(){
  oa();
  if(window._at==='dev')window._at='in';
- if(window._at==='in'){$('#main').insertAdjacentHTML('beforeend','<div id="devbox"></div>');draw()}};
+ if(window._at==='in'){const St=window._dev||{};if(St.name||St.rows||St.err||St.save||St.done){$('#main').insertAdjacentHTML('beforeend','<div id="devbox"></div>');draw()}}};
 })();
