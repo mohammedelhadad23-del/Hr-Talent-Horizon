@@ -86,7 +86,7 @@ function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';
  const rerr=er=>{const c=(er&&(er.code||er.message))||'read-failed';if(!rdErr)rdErr=c};
  KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{uR(s);const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);rerr(er);if(!got){got=true;done()}}))});
  let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{uR(s,1);const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{rerr(er);if(!g){g=true;done()}}));
- clearTimeout(rdTimer);rdTimer=setTimeout(()=>{if(!ready&&!rdErr)showLoadFail('slow')},20000);
+ clearTimeout(rdTimer);rdTimer=setTimeout(()=>{if(!ready&&!rdErr)showLoadFail('slow')},45000);
  if(ME.role==='admin')unsubs.push(onSnapshot(collection(db,'users'),s=>{uR(s);USERS=s.docs.map(d=>({uid:d.id,...d.data()}));if(ready&&cur==='settings'&&!document.querySelector('#uf,#main input:focus'))render()},er=>console.warn('users',er.code)));
 }
 function applyCol(k,snap){if(k==='dec'&&DECLEG())return false;const D=APPX().D();let ch=false;
@@ -199,7 +199,7 @@ window.guardRender=()=>{if(!ME)return false;const m=cur==='dash'?null:MODOF[cur]
    عشان مانقولش «اتحفظ» غير لما تكون فعلًا وصلت */
 window.fbConfirmSaved=async function(k,ids){
  if(!ME)return{ok:false,reason:'no-auth'};
- const list=(ids||[]).slice(0,3);
+ const all=ids||[];const list=all.length<=6?all.slice():[all[0],all[1],all[Math.floor(all.length/2)],all[all.length-2],all[all.length-1]];
  if(!list.length)return{ok:true};
  try{
   for(const id of list){const sn=await getDocFromServer(doc(db,'hr_'+k,id));if(!sn.exists())return{ok:false,reason:'not-on-server'}}
