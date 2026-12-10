@@ -18,6 +18,7 @@ window.mobLoad=async()=>{const f=$('#mbf').value,t=$('#mbt').value;S.from=f;S.to
  try{S.rows=(await window.fbChk.load(f,t)).filter(r=>dOf(r.ms)>=f&&dOf(r.ms)<=t)}catch(e){S.err=e&&e.code==='permission-denied'?'ليس لديك صلاحية على الحضور، أو قواعد Firestore لسه ما اتحدّثتش (راجع ملف FIRESTORE_RULES.md).':String(e&&e.message||e)}mobDraw()};
 window.mobImport=()=>{if(!S.rows)return;const ss=sess(S.rows);let add=0,upd=0,skip=0,nx=0;
  ss.forEach(s=>{const e=emp(s.empId);if(!e){nx++;return}
+  if((!s.in||s.in==='00:00')&&(!s.out||s.out==='00:00')){nx++;return}
   const r=D.att.find(a=>a.emp===e.name&&a.date===s.date);
   if(!r){D.att.push({id:uid(),emp:e.name,date:s.date,shift:(typeof empShiftName==='function'&&empShiftName(e.name))||D.shifts[0].name,in:s.in,out:s.out,st:'حضور',src:'mobile'});add++}
   else if(r.st==='حضور'&&((!r.in&&s.in)||(!r.out&&s.out))){if(!r.in&&s.in)r.in=s.in;if(!r.out&&s.out)r.out=s.out;r.src=r.src||'mobile';upd++}
