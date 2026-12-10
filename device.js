@@ -192,6 +192,8 @@ function ui(){
  if(!S.rows)return h;
  const L=build(),dates=[...new Set(L.map(g=>g.date))].sort(),punches=L.reduce((s,g)=>s+g.times.length,0);
  const nw=L.filter(g=>g.st==='new').length,nup=L.filter(g=>g.st==='upd').length,nsk=L.filter(g=>g.st==='skip').length,nul=L.filter(g=>g.st==='unlinked').length,nbad=L.filter(badT).length;
+ /* عدد الأيام اللي هتتعمد فعلاً: من غير الأيام اللي وقتها 00:00 */
+ const nok=L.filter(g=>(g.st==='new'||g.st==='upd')&&!badT(g)).length;
  h+=`<div class="al" style="background:var(--accb);color:var(--acc);border-inline-start-color:var(--acc)">الملف: <b>${E(S.name)}</b> · ${punches} بصمة · ${dates.length} يوم من ${E(dates[0]||'-')} إلى ${E(dates[dates.length-1]||'-')} · ${L.filter(g=>g.emp).length} سجل لموظفين${nul?` · <b>${nul} سجل برقم بصمة غير مرتبط</b>`:''}</div>`;
  if(nbad)h+=`<div class="al" style="background:#dc262614;color:var(--bad);border-inline-start-color:var(--bad)"><b>⚠️ ${nbad} يوم في الملف وقته 00:00 (وقت مش حقيقي).</b> الأيام دي مش هتتعتمد، عشان ما نسجلش حضور بأوقات غلط. راجع عمود الوقت في الملف اللي طلعته من الجهاز، أو اطلع التقرير من ZKTime ← Attendance Records.</div>`;
  if(!L.length)return h+`<p class="mut">مفيش سجلات في الفترة المختارة.</p>`;
@@ -219,7 +221,7 @@ function ui(){
  }
  if(nofp&&!uk.length)h+=`<p class="mut">ملاحظة: ${nofp} موظف لسه من غير رقم بصمة في ملفه. لو الأسماء في الملف مطابقة لأسماء الموظفين، المطابقة بتحصل بالاسم تلقائيًا.</p>`;
  h+=`<div class="noprint" style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-  <button class="btn" onclick="devCommit()" ${(nw+nup&&!S.saving)?'':'disabled style="opacity:.5;cursor:default"'}>✅ اعتماد في سجل الحضور (${nw+nup} يوم)</button>
+  <button class="btn" onclick="devCommit()" ${(nok&&!S.saving)?'':'disabled style="opacity:.5;cursor:default"'}>✅ اعتماد في سجل الحضور (${nok} يوم)</button>
   <span class="mut">جديد ${nw} · تحديث ${nup} · مسجل قبل كده هيتخطى ${nsk}${nul?` · غير مرتبط ${nul}`:''}${nbad?` · وقت غير صالح ${nbad}`:''}</span>
  </div>
  <p class="mut">الاعتماد بيكتب في سجل الحضور بنفس شكل التسجيلات العادية (تأخير وانصراف مبكر وإضافي بيتحسبوا من وردية الموظف). الأيام اللي فيها عطلة رسمية بتتسجل حضور عادي.</p>`;
