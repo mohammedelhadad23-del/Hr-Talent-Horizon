@@ -4,7 +4,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer,getCountFromServer} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec'];
-const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
+const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH','attPol','attApp','attApps'];
 const MODS=[['dash','لوحة التحكم'],['emp','شؤون العاملين'],['rec','التوظيف'],['att','الحضور والانصراف'],['payroll','المرتبات'],['lv','الإجازات'],['perf','تقييم الأداء'],['trn','التدريب'],['dept','الهيكل التنظيمي'],['ben','التأمينات والمزايا'],['leg','الشؤون القانونية']];
 const MODOF={dash:'dash',emp:'emp',efile:'emp',empadd:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv',memo:'leg'};
 const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص',employee:'موظف (تسجيل حضور ذاتي فقط)'};
@@ -183,6 +183,18 @@ window.fbDelFile=async f=>{if(!f||!f.fid)return{ok:true,skipped:true};
   await commitP(b);FC.delete(f.fid);return{ok:true,deleted:n}
  }catch(e){return{ok:false,error:(e&&(e.code||e.message))||'unknown'}}};
 
+/* حذف أجزاء كذا ملف في دفعة واحدة: يا كله يا مفيش حاجة */
+window.fbDelFiles=async list=>{const arr=(list||[]).filter(f=>f&&f.fid);if(!arr.length)return{ok:true,deleted:0};
+ const one={metadata:{fromCache:false},size:1};const plan=[];
+ try{
+  for(const f of arr){const f0=await getDoc(doc(db,'files',f.fid+'_0'));uR(one,true);
+   if(!f0.exists())return{ok:false,error:'missing',fid:f.fid}
+   plan.push({fid:f.fid,n:Math.max(1,+f0.data().n||1)})}
+  const b=writeBatch(db);let n=0;
+  plan.forEach(p=>{for(let i=0;i<p.n;i++){b.delete(doc(db,'files',p.fid+'_'+i));n++}});
+  await commitP(b);plan.forEach(p=>FC.delete(p.fid));return{ok:true,deleted:n}
+ }catch(e){return{ok:false,error:(e&&(e.code||e.message))||'unknown'}}};
+window.fbLevel=m=>{try{return level(m)}catch(e){return'none'}};
 window.hrMigrateFiles=async()=>{
  if(!ME)return;if(ME.role!=='admin')return alert('ترحيل المرفقات للمدير فقط');
  const D=APPX().D(),map=new Map();
