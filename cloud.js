@@ -128,9 +128,18 @@ window.fbSave=()=>{if(!ME)return;const c=changes(),deny=[];
 function revert(){const D=APPX().D();KEYS.forEach(k=>{D[k]=Object.values(SNAP[k]).map(j=>JSON.parse(j)).sort(byO)});if(SNAP.__s)Object.assign(D,JSON.parse(SNAP.__s))}
 function fail(er){window._saveErr=(er&&(er.code||er.message))||'unknown';console.error(er);alert('تعذر الحفظ في السحابة'+(er&&er.code==='permission-denied'?': ليس لديك صلاحية كافية':'')+'. هيتم تحديث البيانات من السيرفر.');startSync()}
 function commit(b){inflight++;setStatus();b.commit().then(()=>{},fail).finally(()=>{inflight--;setStatus()})}
+function commitP(b){inflight++;setStatus();return b.commit().then(()=>{inflight--;setStatus()},e=>{inflight--;setStatus();fail(e);throw e})}
 async function ext(o,mod,rec,col){if(!o||typeof o!=='object')return;for(const k of Object.keys(o)){const v=o[k];if(v&&typeof v==='object'){const rc=(col==='settings'||!(typeof v.id==='string'&&v.id))?rec:v.id;if(typeof v.data==='string'&&v.data.startsWith('data:'))upFile(v,mod,rc,col);else await ext(v,mod,rc,col)}}}
 async function extSet(st){for(const k of Object.keys(st)){const v=st[k];if(v&&typeof v==='object')await ext({[k]:v},MODOF_SET[k]||'none',k,'settings')}}
-function upFile(v,mod,rec,col){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH),b=writeBatch(db);for(let i=0;i<n;i++)b.set(doc(db,'files',fid+'_'+i),{fid,i,n,d:s.slice(i*CH,(i+1)*CH),mod:mod||'none',rec:rec||'',col:col||'settings'});commit(b);uW(n);FC.set(fid,s);v.fid=fid;v.size=s.length;delete v.data}
+const PEND=[];
+function upFile(v,mod,rec,col){const s=v.data,fid=uid()+uid(),n=Math.ceil(s.length/CH);
+ v.fid=fid;v.size=s.length;delete v.data;FC.set(fid,s);
+ PEND.push({fid,n,s,mod:mod||'none',rec:rec||'',col:col||'settings'})}
+/* أجزاء الملفات بتتكتب بعد ما السجل نفسه يتكتب — القواعد بتشترط وجود السجل قبل الجزء */
+async function flushFiles(){const list=PEND.splice(0);let done=0;
+ for(const p of list){const b=writeBatch(db);for(let i=0;i<p.n;i++)b.set(doc(db,'files',p.fid+'_'+i),{fid:p.fid,i,n:p.n,d:p.s.slice(i*CH,(i+1)*CH),mod:p.mod,rec:p.rec,col:p.col});
+  try{await commitP(b);done+=p.n}catch(e){PEND.push(p);throw e}}
+ return done}
 async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
  try{const D=APPX().D(),ops=[];
   for(const k of KEYS){if(k==='dec'&&DECLEG())continue;const arr=D[k];let mx=-1;arr.forEach(r=>{if(!r.id)r.id=uid();if(typeof r._o==='number'&&r._o>mx)mx=r._o});arr.forEach(r=>{if(typeof r._o!=='number')r._o=++mx});
@@ -139,18 +148,32 @@ async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
    for(const r of arr){await ext(r,COLMOD[k],r.id,'hr_'+k);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
    Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id))ops.push({k,id,del:1})})}
   const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;await extSet(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
-  for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});commit(b);uW(ops.slice(i,i+400).filter(o=>!o.del).length);uD(ops.slice(i,i+400).filter(o=>o.del).length)}
+  for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});await commitP(b);uW(ops.slice(i,i+400).filter(o=>!o.del).length);uD(ops.slice(i,i+400).filter(o=>o.del).length)}
+  const fn=await flushFiles();if(fn)uW(fn)
   ops.forEach(o=>{if(o.k==='settings')SNAP.__s=o.js;else if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
  catch(e){fail(e)}
  pushing=false;if(again){again=false;push()}}
 
 /* ---------- الملفات (مقسمة على أجزاء) ---------- */
 window.fbFile=async f=>{if(!f||!f.fid)return null;if(FC.has(f.fid))return FC.get(f.fid);
- const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));uR(s);const ps=s.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i);
- if(!ps.length||ps.length<ps[0].n){alert('الملف لسه بيتزامن، جرّب بعد لحظات');return null}
- const u=ps.map(p=>p.d).join('');FC.set(f.fid,u);return u};
+ const one={metadata:{fromCache:false},size:1};
+ const f0=await getDoc(doc(db,'files',f.fid+'_0'));uR(one,true);
+ if(!f0.exists()){alert('المرفق مش موجود على السحابة (يمكن اتحذف أو لسه بيتزامن).');return null}
+ const n=Math.max(1,+f0.data().n||1),parts=[f0.data().d||''];
+ for(let i=1;i<n;i++){const d=await getDoc(doc(db,'files',f.fid+'_'+i));uR(one,true);
+  if(!d.exists()){alert('الملف لسه بيتزامن، جرّب بعد لحظات');return null}
+  parts.push(d.data().d||'')}
+ const u=parts.join('');FC.set(f.fid,u);return u};
 
-window.fbDelFile=async f=>{if(!f||!f.fid)return;try{const s=await getDocs(query(collection(db,'files'),where('fid','==',f.fid)));if(!s.size)return;const b=writeBatch(db);s.docs.forEach(d=>b.delete(d.ref));commit(b);FC.delete(f.fid)}catch(e){}};
+window.fbDelFile=async f=>{if(!f||!f.fid)return{ok:true,skipped:true};
+ const one={metadata:{fromCache:false},size:1};
+ try{
+  const f0=await getDoc(doc(db,'files',f.fid+'_0'));uR(one,true);
+  if(!f0.exists()){FC.delete(f.fid);return{ok:true,missing:true}}
+  const n=Math.max(1,+f0.data().n||1),b=writeBatch(db);
+  for(let i=0;i<n;i++)b.delete(doc(db,'files',f.fid+'_'+i));
+  await commitP(b);FC.delete(f.fid);return{ok:true,deleted:n}
+ }catch(e){return{ok:false,error:(e&&(e.code||e.message))||'unknown'}}};
 
 window.hrMigrateFiles=async()=>{
  if(!ME)return;if(ME.role!=='admin')return alert('ترحيل المرفقات للمدير فقط');
