@@ -380,12 +380,18 @@ window.dmPickScan=async input=>{
  render();
  toastMsg(m.scan?'تم إرفاق السكان — هيظهر مع القرار في المعاينة والطباعة':'مفيش سكان اتضاف');
 };
+/* حذف صفحات السكان: كلها في دفعة واحدة — يا كله يا مفيش حاجة */
 async function dmDropPages(pages){
- const bad=[];
- for(const p of (pages||[])){if(!p||!p.fid)continue;
-  try{const r=window.fbDelFile?await window.fbDelFile(p):{ok:true};if(r&&r.ok===false)bad.push(r.error||'unknown')}
-  catch(e){bad.push((e&&(e.code||e.message))||'unknown')}}
- return bad.length?bad[0]:null}
+ const list=(pages||[]).filter(p=>p&&p.fid);
+ if(!list.length)return null;
+ if(!window.fbDelFiles){
+  if(!window.fbDelFile)return null;
+  const bad=[];
+  for(const p of list){try{const r=await window.fbDelFile(p);if(r&&r.ok===false)bad.push(r.error||'unknown')}catch(e){bad.push((e&&(e.code||e.message))||'unknown')}}
+  return bad.length?bad[0]:null;
+ }
+ try{const r=await window.fbDelFiles(list);return (r&&r.ok===false)?(r.error||'unknown'):null}
+ catch(e){return (e&&(e.code||e.message))||'unknown'}}
 window.dmDelScan=async()=>{const m=S().f;if(!m)return;if(!confirm('حذف سكان المستند؟'))return;
  const pages=((m.scan&&Array.isArray(m.scan.pages))?m.scan.pages:[]).slice();
  const say=t=>{const el=document.getElementById('scMsg');if(el)el.textContent=t};
@@ -407,7 +413,9 @@ window.dmSave=()=>{const m=S().f;if(!m)return;
  const L=memos();
  if(m.id){const i=L.findIndex(x=>x.id===m.id);if(i>=0)L[i]=Object.assign({},L[i],m)}else{m.id=uid();m.created=new Date().toISOString();L.push(m)}
  save();S().v='list';S().f=null;render();toastMsg('تم الحفظ')};
-window.dmDel=async id=>{const m=memos().find(x=>x.id===id);if(!m)return;if(!confirm('حذف «'+(m.subject||m.type)+'» نهائيًا؟'))return;
+window.dmDel=async id=>{const m=memos().find(x=>x.id===id);if(!m)return;
+ if(window.fbLevel){const lv=window.fbLevel('leg');if(lv!=='edit'&&lv!=='full'){alert('مش عندك صلاحية حذف مستندات القرارات، فمش هلمس سكانها.');return}}
+ if(!confirm('حذف «'+(m.subject||m.type)+'» نهائيًا؟'))return;
  const pages=((m.scan&&Array.isArray(m.scan.pages))?m.scan.pages:[]).slice();
  const err=await dmDropPages(pages);
  if(err){alert('مش قادر أحذف سكان المستند من السحابة ('+err+'). المستند لسه موجود زي ما هو — جرّب تاني.');return}
