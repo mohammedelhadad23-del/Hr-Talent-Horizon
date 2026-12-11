@@ -157,7 +157,11 @@ async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
 /* ---------- الملفات (مقسمة على أجزاء) ---------- */
 window.fbFile=async f=>{if(!f||!f.fid)return null;if(FC.has(f.fid))return FC.get(f.fid);
  const one={metadata:{fromCache:false},size:1};
- const f0=await getDoc(doc(db,'files',f.fid+'_0'));uR(one,true);
+ let f0=null;
+ try{f0=await getDoc(doc(db,'files',f.fid+'_0'))}catch(e){
+  if(e&&e.code==='permission-denied'){alert('مش قادر أفتح المرفق ده: يا إما اتحذف من السحابة، يا إما مش عندك صلاحية على القسم اللي المرفق تابع له.');return null}
+  throw e}
+ uR(one,true);
  if(!f0.exists()){alert('المرفق مش موجود على السحابة (يمكن اتحذف أو لسه بيتزامن).');return null}
  const n=Math.max(1,+f0.data().n||1),parts=[f0.data().d||''];
  for(let i=1;i<n;i++){const d=await getDoc(doc(db,'files',f.fid+'_'+i));uR(one,true);
@@ -168,7 +172,11 @@ window.fbFile=async f=>{if(!f||!f.fid)return null;if(FC.has(f.fid))return FC.get
 window.fbDelFile=async f=>{if(!f||!f.fid)return{ok:true,skipped:true};
  const one={metadata:{fromCache:false},size:1};
  try{
-  const f0=await getDoc(doc(db,'files',f.fid+'_0'));uR(one,true);
+  let f0=null;
+  try{f0=await getDoc(doc(db,'files',f.fid+'_0'))}catch(e){
+   if(e&&e.code==='permission-denied')return{ok:false,error:'permission-denied',unverified:true}
+   return{ok:false,error:(e&&(e.code||e.message))||'unknown'}}
+  uR(one,true);
   if(!f0.exists()){FC.delete(f.fid);return{ok:true,missing:true}}
   const n=Math.max(1,+f0.data().n||1),b=writeBatch(db);
   for(let i=0;i<n;i++)b.delete(doc(db,'files',f.fid+'_'+i));
