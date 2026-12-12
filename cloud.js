@@ -84,7 +84,10 @@ function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=fals
 function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';APPX().setD(emptyD());rdErr='';
  let pend=KEYS.length+1;const done=()=>{if(--pend===0)ready0()};
  const rerr=er=>{const c=(er&&(er.code||er.message))||'read-failed';if(!rdErr)rdErr=c};
- KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{uR(s);const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);rerr(er);if(!got){got=true;done()}}))});
+ const SOFT={apay:'_apayOk'};
+ KEYS.forEach(k=>{let got=false;unsubs.push(onSnapshot(collection(db,'hr_'+k),s=>{uR(s);if(SOFT[k])window[SOFT[k]]=true;const ch=applyCol(k,s);if(!got){got=true;done()}else if(ch)refreshSoon()},er=>{console.warn(k,er.code);
+  if(SOFT[k]){window[SOFT[k]]=false;if(!got){got=true;done()}return}
+  rerr(er);if(!got){got=true;done()}}))});
  let g=false;unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{uR(s,1);const ch=applySet(s);if(!g){g=true;done()}else if(ch)refreshSoon()},er=>{rerr(er);if(!g){g=true;done()}}));
  clearTimeout(rdTimer);rdTimer=setTimeout(()=>{if(!ready&&!rdErr)showLoadFail('slow')},45000);
  if(ME.role==='admin')unsubs.push(onSnapshot(collection(db,'users'),s=>{uR(s);USERS=s.docs.map(d=>({uid:d.id,...d.data()}));if(ready&&cur==='settings'&&!document.querySelector('#uf,#main input:focus'))render()},er=>console.warn('users',er.code)));
@@ -147,7 +150,7 @@ async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
    const seen=new Set();
    for(const r of arr){await ext(r,COLMOD[k],r.id,'hr_'+k);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
    Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id))ops.push({k,id,del:1})})}
-  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;await extSet(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
+  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;if(window._apayOk===false&&D.attPol)st.attPol=D.attPol;await extSet(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
   for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});await commitP(b);uW(ops.slice(i,i+400).filter(o=>!o.del).length);uD(ops.slice(i,i+400).filter(o=>o.del).length)}
   const fn=await flushFiles();if(fn)uW(fn)
   ops.forEach(o=>{if(o.k==='settings')SNAP.__s=o.js;else if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
