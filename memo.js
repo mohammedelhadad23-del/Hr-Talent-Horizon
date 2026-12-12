@@ -414,7 +414,9 @@ window.dmSave=()=>{const m=S().f;if(!m)return;
  if(m.id){const i=L.findIndex(x=>x.id===m.id);if(i>=0)L[i]=Object.assign({},L[i],m)}else{m.id=uid();m.created=new Date().toISOString();L.push(m)}
  save();S().v='list';S().f=null;render();toastMsg('تم الحفظ')};
 window.dmDel=async id=>{const m=memos().find(x=>x.id===id);if(!m)return;
- if(window.fbLevel){const lv=window.fbLevel('leg');if(lv!=='edit'&&lv!=='full'){alert('مش عندك صلاحية حذف مستندات القرارات، فمش هلمس سكانها.');return}}
+ /* حذف المستند نهائيًا محتاج صلاحية «كاملة» — بنتأكد قبل ما نلمس أي جزء من السكان */
+ if(window.fbLevel){const lv=window.fbLevel('leg');
+  if(lv!=='full'){alert('حذف المستند نهائيًا محتاج صلاحية «كاملة» على القرارات. صلاحيتك الحالية: '+(lv==='edit'?'تعديل بس':'قراءة')+'. مفيش أي حاجة اتلمست — لا المستند ولا السكان.');return}}
  if(!confirm('حذف «'+(m.subject||m.type)+'» نهائيًا؟'))return;
  const pages=((m.scan&&Array.isArray(m.scan.pages))?m.scan.pages:[]).slice();
  const err=await dmDropPages(pages);
