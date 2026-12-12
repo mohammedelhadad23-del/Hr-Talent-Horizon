@@ -3,8 +3,8 @@ import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer,getCountFromServer} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec'];
-const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH','attPol','attApp','attApps'];
+const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec','apay'];
+const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
 const MODS=[['dash','لوحة التحكم'],['emp','شؤون العاملين'],['rec','التوظيف'],['att','الحضور والانصراف'],['payroll','المرتبات'],['lv','الإجازات'],['perf','تقييم الأداء'],['trn','التدريب'],['dept','الهيكل التنظيمي'],['ben','التأمينات والمزايا'],['leg','الشؤون القانونية']];
 const MODOF={dash:'dash',emp:'emp',efile:'emp',empadd:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv',memo:'leg'};
 const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص',employee:'موظف (تسجيل حضور ذاتي فقط)'};
@@ -16,7 +16,7 @@ const PRE={hr:all('full'),viewer:all('view'),
  payroll:{...all('none'),payroll:'full'},
  attendance:{...all('none'),att:'full',lv:'full'},
  personnel:{...all('none'),emp:'full',ben:'full',leg:'edit'}};
-const COLMOD={emp:'emp',rec:'rec',jobs:'rec',att:'att',shifts:'att',lv:'lv',perf:'perf',trn:'trn',dept:'dept',leg:'leg',ben:'ben',ins:'ben',pols:'payroll',dec:'leg'};
+const COLMOD={emp:'emp',rec:'rec',jobs:'rec',att:'att',shifts:'att',lv:'lv',perf:'perf',trn:'trn',dept:'dept',leg:'leg',ben:'ben',ins:'ben',pols:'payroll',dec:'leg',apay:'payroll'};
 // موديول كل مفتاح إعدادات ممكن يشيل ملف مرفق (لازم يطابق modOfSet في قواعد Firestore)
 const MODOF_SET={decLH:'leg',offerTpl:'rec'};
 // وضع الرجوع: القرارات جوه الإعدادات (زي 2.11.5) بدل مجموعة hr_dec
@@ -195,6 +195,7 @@ window.fbDelFiles=async list=>{const arr=(list||[]).filter(f=>f&&f.fid);if(!arr.
   await commitP(b);plan.forEach(p=>FC.delete(p.fid));return{ok:true,deleted:n}
  }catch(e){return{ok:false,error:(e&&(e.code||e.message))||'unknown'}}};
 window.fbLevel=m=>{try{return level(m)}catch(e){return'none'}};
+window.fbProbeApay=async()=>{try{const s=await getDocs(collection(db,'hr_apay'));uR(s);return true}catch(e){return !(e&&e.code==='permission-denied')}};
 window.hrMigrateFiles=async()=>{
  if(!ME)return;if(ME.role!=='admin')return alert('ترحيل المرفقات للمدير فقط');
  const D=APPX().D(),map=new Map();
