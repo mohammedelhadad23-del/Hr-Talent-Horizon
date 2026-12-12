@@ -1,7 +1,7 @@
 /* طبقة السحابة: Firebase Auth + Firestore (مزامنة لحظية) + الصلاحيات */
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer,getCountFromServer} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer,getCountFromServer,runTransaction} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec','apay'];
 const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
@@ -198,6 +198,40 @@ window.fbDelFiles=async list=>{const arr=(list||[]).filter(f=>f&&f.fid);if(!arr.
   await commitP(b);plan.forEach(p=>FC.delete(p.fid));return{ok:true,deleted:n}
  }catch(e){return{ok:false,error:(e&&(e.code||e.message))||'unknown'}}};
 window.fbLevel=m=>{try{return level(m)}catch(e){return'none'}};
+// حفظ الدورة كوحدة واحدة، من غير تعديل البيانات المحلية قبل تأكيد السيرفر.
+window.fbCommitApay=async(upserts,removals,prior)=>{
+ if(!ME||!ready||window._apayOk!==true)return{ok:false,reason:'not-ready'};
+ const lv=level('payroll');if(!['edit','full'].includes(lv)||(removals.length&&lv!=='full'))return{ok:false,reason:'permission-denied'};
+ if(inflight||pushing||timer)return{ok:false,reason:'busy'};
+ const baseline=SNAP,owner=ME,docs=[...upserts.map(r=>({id:r.id,row:r})),...removals.map(id=>({id}))];
+ const expected=new Map(prior.map(r=>[r.id,cj(r)]));
+ if(docs.some(d=>baseline.apay[d.id]!==expected.get(d.id)))return{ok:false,reason:'stale-cycle'};
+ if(docs.length>400)return{ok:false,reason:'too-large'};
+ const order=Math.max(-1,...(APPX().D().apay||[]).map(r=>Number.isFinite(r._o)?r._o:-1));
+ let next=order;
+ for(const d of docs){d.ref=doc(db,'hr_apay',d.id);d.before=baseline.apay[d.id];if(d.row)d.row={...d.row,_o:d.row._o??++next}}
+ inflight++;setStatus();
+ try{
+  await runTransaction(db,async tx=>{
+   const current=await Promise.all(docs.map(d=>tx.get(d.ref)));
+   if(ME!==owner||SNAP!==baseline)throw new Error('stale-cycle');
+   for(let i=0;i<docs.length;i++){const d=docs[i],snap=current[i];
+    const before=d.before,actual=snap.exists()?cj({...JSON.parse(snap.data().j),id:d.id}):undefined;
+    if(actual!==before)throw new Error('stale-cycle');
+   }
+   for(const d of docs)d.row?tx.set(d.ref,{j:cj(d.row)}):tx.delete(d.ref);
+  });
+  uW(upserts.length);uD(removals.length);
+  if(ME===owner&&SNAP===baseline){
+   const D=APPX().D();
+   const pending=docs.filter(d=>SNAP.apay[d.id]===d.before),ids=new Set(pending.map(d=>d.id));
+   D.apay=D.apay.filter(r=>!ids.has(r.id)).concat(pending.flatMap(d=>d.row?[d.row]:[])).sort(byO);
+   for(const d of pending){if(d.row)SNAP.apay[d.id]=cj(d.row);else delete SNAP.apay[d.id]}
+  }
+  return{ok:true};
+ }catch(e){return{ok:false,reason:e.code||e.message||'unknown'}}
+ finally{inflight--;setStatus()}
+};
 window.fbProbeApay=async()=>{try{const s=await getDocs(collection(db,'hr_apay'));uR(s);return true}catch(e){return !(e&&e.code==='permission-denied')}};
 window.hrMigrateFiles=async()=>{
  if(!ME)return;if(ME.role!=='admin')return alert('ترحيل المرفقات للمدير فقط');
