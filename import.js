@@ -1,4 +1,4 @@
-/* HR Talent Horizon v2.11.0 — استيراد بيانات الموظفين والمراتب (import.js)
+/* HR Talent Horizon v2.22.6 — استيراد بيانات الموظفين والمراتب (import.js)
    - يقرأ ملف الموظفين (بيانات_الموظفين) وملف مسير المرتبات ويعرض معاينة كاملة قبل أي حفظ.
    - مطابقة الأعمدة بأسامي العناوين بعد تطبيع العربي (أ/إ/آ = ا، ة = ه، ى = ي، التشكيل، المسافات، الشرطات)،
      ومفيش أي مطابقة بالموضع: العمود اللي عنوانه مش مفهوم بيتحفظ في «بيانات إضافية» ومش بيزحّف باقي الأعمدة.
@@ -119,10 +119,10 @@ rekey(DEPT_ALIAS);rekey(BUCKETS);
 function deptByTitle(title){
  const t=nk(title);
  if(!t)return '';
- if(/رئيس مجلس/.test(t))return 'رئيس مجلس الإدارة';
+ if(/رييس مجلس/.test(t))return 'رئيس مجلس الإدارة';
  if(/مدير المصنع/.test(t))return 'مدير المصنع';
  if(/مدير.{0,3}انتاج/.test(t))return 'مدير الانتاج';
- if(/المدير العام|مدير عام|مدير الشركة/.test(t))return 'المدير العام';
+ if(/المدير العام|مدير عام|مدير الشركه/.test(t))return 'المدير العام';
  if(/نجار|نجاره/.test(t))return 'النجارة';
  if(/دهان/.test(t))return 'الدهانات';
  if(/منجد|تنجيد/.test(t))return 'التنجيد';
@@ -155,12 +155,12 @@ function deptOf(raw){
 const LV=['غير محدد','الإدارة العليا','مدير إدارة','رئيس قسم / مسؤول','مشرف','أخصائي / مهندس','فني / تنفيذي','عامل / مساعد'];
 function lvlOf(title){
  const t=nk(title); if(!t)return 0;
- if(/رئيس مجلس|المدير العام|مدير الشركة|مساعد المدير العام/.test(t))return 1;
+ if(/رييس مجلس|المدير العام|مدير الشركه|مساعد المدير العام/.test(t))return 1;
  if(/^مساعد /.test(t))return 7;
  if(/^مدير|^مديره|^المدير /.test(t))return 2;
- if(/رئيس |مسؤل|مسؤول|تيم ليدر/.test(t))return 3;
+ if(/رييس |مسول|مسوول|تيم ليدر/.test(t))return 3;
  if(/مشرف/.test(t))return 4;
- if(/مهندس|اخصائي|محاسب|مصمم|مراقب|امين مخزن|امين مخازن/.test(t))return 5;
+ if(/مهندس|اخصايي|محاسب|مصمم|مراقب|امين مخزن|امين مخازن/.test(t))return 5;
  if(/فني|نجار|منجد|مكنجي|استورجي|استرجي|كرسجي|قشرجي|حليجي|سائق|اوفيس بوي|ساعي|تغليف|خدمات/.test(t))return 6;
  if(/عامل|مساعد/.test(t))return 7;
  return 5;
@@ -236,18 +236,17 @@ function findHeader(rows,kind){
  }
  return bi;
 }
-/* الصف اللي بعد العناوين: عناوين تانية ولا أول صف بيانات؟ */
-function headerish(row){
- if(!row)return false;
- let ne=0,num2=0,dtc=0;
- row.forEach(c=>{
-  if(c instanceof Date){dtc++;return}
-  const s=txt(c); if(!s)return; ne++;
-  if(/^\d+(\.\d+)?$/.test(arDig(s)))num2++;
- });
- if(ne+dtc<2)return false;
- if(dtc)return false;
- return num2/(ne+dtc)<=0.25;
+/* الصف اللي بعد العناوين: عناوين تانية ولا أول صف بيانات؟
+   بنقبله كعناوين بس لو فيه خانتين على الأقل أسماؤهم أسماء أعمدة معروفة عندنا.
+   كده صف بيانات أول مليان نصوص (نعم/لا، مسميات، عناوين) مش بيتقرا غلط كعنوان تاني. */
+const LABELS=new Set();
+MASTER_FIELDS.concat(PAY_FIELDS).forEach(function(f){f[2].forEach(function(a){LABELS.add(HN(a))})});
+Object.keys(DOCN).forEach(function(k){LABELS.add(k)});
+function labelRow(row){
+ if(!row)return 0;
+ let n=0;
+ row.forEach(function(c){const s=txt(c);if(s&&LABELS.has(HN(s)))n++});
+ return n;
 }
 /* مطابقة الأعمدة بالاسم بعد التطبيع — من غير أي مطابقة بالموضع */
 function mapCols(labels,fields){
@@ -262,7 +261,7 @@ function mapCols(labels,fields){
 }
 function sheetLabels(rows,hi){
  const h1=(rows[hi]||[]).map(txt);
- const two=hi+1<rows.length&&headerish(rows[hi+1]);
+ const two=hi+1<rows.length&&labelRow(rows[hi+1])>=2;
  const h2=two?(rows[hi+1]||[]).map(txt):[];
  const W=Math.max(h1.length,h2.length);
  const labels=[];
@@ -479,7 +478,7 @@ HRIMP.build=function(masterRows,payRows){
  /* 4) الإدارات + المسؤولين */
  const cnt={}; emps.forEach(e=>{cnt[e.dept]=(cnt[e.dept]||0)+1});
  const heads={};
- const pr=t=>/رئيس مجلس/.test(nk(t))?0:1, rank=e=>e.lvl*10+pr(e.title);
+ const pr=t=>/رييس مجلس/.test(nk(t))?0:1, rank=e=>e.lvl*10+pr(e.title);
  emps.forEach(e=>{
   if(!e.dept||e.dept==='بدون إدارة')return;
   if(!e.lvl||e.lvl>5)return;
@@ -512,7 +511,7 @@ HRIMP.build=function(masterRows,payRows){
   buckets:{}, depts:names.length, deptFix:Object.keys(deptFix).length, noDept:emps.filter(function(e){return !e.dept||e.dept==='بدون إدارة'}).length, levels:[...new Set(emps.map(e=>e.lvl).filter(Boolean))].length
  };
  emps.forEach(e=>{if(['تصفية','انقطاع','تقاعد'].includes(e.pstat))stats.buckets[e.pstat]=(stats.buckets[e.pstat]||0)+1});
- const chairEmp=emps.filter(e=>/رئيس مجلس/.test(nk(e.title))).sort((a,b)=>(b.basic||0)-(a.basic||0))[0]||null;
+ const chairEmp=emps.filter(e=>/رييس مجلس/.test(nk(e.title))).sort((a,b)=>(b.basic||0)-(a.basic||0))[0]||null;
  const chair={title:chairEmp?chairEmp.title:'رئيس مجلس الإدارة',name:chairEmp?chairEmp.name:''};
  const mapInfo={
   master:MM.map?{info:MM.map.info.map(x=>({header:x.header,label:x.label,letter:colLetter(x.j),j:x.j})),
