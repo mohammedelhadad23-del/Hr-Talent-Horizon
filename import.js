@@ -435,11 +435,14 @@ HRIMP.build=function(masterRows,payRows){
   const dept=p&&!bucket&&p.deptRaw?deptOf(p.deptRaw):(m?deptOf(m.deptRaw):'بدون إدارة');
   const title=txt((p&&p.title)||(m&&m.title)||'');
   const lv=lvlOf(title);
+  /* رئيس مجلس الإدارة بيقعد في عقدة الهيكل العليا مهما كان اسم الإدارة في الملف */
+  const isChair=/رييس مجلس/.test(nk(title));
+  const finalDept=isChair?ROOT:dept;
   const e={
    id:(typeof uid==='function'?uid():('e'+Math.random().toString(36).slice(2,9))),
    code:(p&&p.code)||(m&&m.fp)||'', fp:(m&&m.fp)||(p&&p.code)||'',
    name:txt((p&&p.name)||(m&&m.name)||''), nid:(m&&m.nid)||'', insno:(m&&m.insno)||'',
-   dept:dept, title:title, mgr:'', type:'', shift:'', pol:'', proj:'',
+   dept:finalDept, title:title, mgr:'', type:'', shift:'', pol:'', proj:'',
    birth:(m&&m.birth)||'', prevYears:0, disab:'لا',
    start:(p&&p.start)||(m&&m.start)||'', end:'',
    basic:p?p.ins:((m&&m.basic)||0), allow:p?(p.allow+p.trans):0, incent:p?p.incent:0,
