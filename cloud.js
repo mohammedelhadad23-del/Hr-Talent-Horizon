@@ -122,10 +122,9 @@ function changes(){const D=APPX().D(),keys=new Set(),dels=new Set();let set=fals
   Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id)){dels.add(k);keys.add(k)}})}
  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;if(SNAP.__s&&cj(st)!==SNAP.__s)set=true;
  return{keys,dels,set}}
-window.fbSave=()=>{if(!ME)return;const c=changes(),deny=[];
+window.fbSave=()=>{if(!ME)return;window._saveErr=null;const c=changes(),deny=[];
  c.keys.forEach(k=>{const l=level(COLMOD[k]);if(l!=='edit'&&l!=='full')deny.push('التعديل في '+modName(COLMOD[k]))});
  c.dels.forEach(k=>{if(level(COLMOD[k])!=='full')deny.push('الحذف من '+modName(COLMOD[k]))});
- if(c.set&&!(ME.role==='admin'||ME.ed))deny.push('تعديل الإعدادات');
  if(deny.length){alert('ليس لديك صلاحية: '+[...new Set(deny)].join('، '));revert();render();return}
  clearTimeout(timer);timer=setTimeout(()=>{timer=null;push()},250);setStatus()};
 function revert(){const D=APPX().D();KEYS.forEach(k=>{D[k]=Object.values(SNAP[k]).map(j=>JSON.parse(j)).sort(byO)});if(SNAP.__s)Object.assign(D,JSON.parse(SNAP.__s))}
@@ -143,6 +142,7 @@ async function flushFiles(){const list=PEND.splice(0);let done=0;
  for(const p of list){const b=writeBatch(db);for(let i=0;i<p.n;i++)b.set(doc(db,'files',p.fid+'_'+i),{fid:p.fid,i,n:p.n,d:p.s.slice(i*CH,(i+1)*CH),mod:p.mod,rec:p.rec,col:p.col});
   try{await commitP(b);done+=p.n}catch(e){PEND.push(p);throw e}}
  return done}
+const maySet=()=>!!ME&&(ME.role==='admin'||ME.ed);
 async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
  try{const D=APPX().D(),ops=[];
   for(const k of KEYS){if(k==='dec'&&DECLEG())continue;const arr=D[k];let mx=-1;arr.forEach(r=>{if(!r.id)r.id=uid();if(typeof r._o==='number'&&r._o>mx)mx=r._o});arr.forEach(r=>{if(typeof r._o!=='number')r._o=++mx});
@@ -150,10 +150,12 @@ async function push(){if(!ME)return;if(pushing){again=true;return}pushing=true;
    const seen=new Set();
    for(const r of arr){await ext(r,COLMOD[k],r.id,'hr_'+k);const js=cj(r);seen.add(r.id);if(SNAP[k][r.id]!==js)ops.push({k,id:r.id,js})}
    Object.keys(SNAP[k]).forEach(id=>{if(!seen.has(id))ops.push({k,id,del:1})})}
-  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;if(window._apayOk===false&&D.attPol)st.attPol=D.attPol;await extSet(st);const sj=cj(st);if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else ops.push({k:'settings',id:'main',js:sj})}
+  const st={};SKEYS.forEach(s=>{if(D[s]!==undefined)st[s]=D[s]});if(DECLEG())st.dec=D.dec;if(window._apayOk===false&&D.attPol)st.attPol=D.attPol;await extSet(st);const sj=cj(st);let setOp=null;
+  if(SNAP.__s!==sj){if(sj.length>900000)alert('تحذير: الإعدادات كبيرة جدًا ولن تُحفظ');else if(maySet())setOp={js:sj}}
   for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);ops.slice(i,i+400).forEach(o=>{const ref=doc(db,o.k==='settings'?'settings':'hr_'+o.k,o.id);o.del?b.delete(ref):b.set(ref,{j:o.js})});await commitP(b);uW(ops.slice(i,i+400).filter(o=>!o.del).length);uD(ops.slice(i,i+400).filter(o=>o.del).length)}
+  if(setOp){const b=writeBatch(db);b.set(doc(db,'settings','main'),{j:setOp.js});await commitP(b);uW(1);SNAP.__s=setOp.js}
   const fn=await flushFiles();if(fn)uW(fn)
-  ops.forEach(o=>{if(o.k==='settings')SNAP.__s=o.js;else if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
+  ops.forEach(o=>{if(o.del)delete SNAP[o.k][o.id];else SNAP[o.k][o.id]=o.js})}
  catch(e){fail(e)}
  pushing=false;if(again){again=false;push()}}
 
@@ -297,6 +299,40 @@ window.fbWaitIdle=async function(ms){
  while((pushing||inflight||timer)&&Date.now()-t0<lim){await new Promise(r=>setTimeout(r,150))}
  if(pushing||inflight||timer)return{ok:false,reason:'timeout'};
  return window._saveErr?{ok:false,reason:window._saveErr}:{ok:true}};
+
+/* ---- حالة السجل الواحد بعد الإضافة أو التعديل اليدوي: مفيش «تم الحفظ» غير بعد تأكيد من السيرفر ---- */
+window.fbToast=function(st,txt,retry){
+ let e=document.getElementById('fbtst');
+ if(!e){e=document.createElement('div');e.id='fbtst';e.style.cssText='position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;padding:12px 14px;border-radius:12px;font-size:15px;line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,.25);color:#fff;display:flex;gap:10px;align-items:center;justify-content:space-between';document.body.appendChild(e)}
+ e.style.background=st==='ok'?'#1f7a3f':st==='busy'?'#4a5568':st==='fail'?'#a12b2b':'#8a6d1f';
+ e.innerHTML='';const sp=document.createElement('span');sp.textContent=txt;e.appendChild(sp);
+ if(retry){const b=document.createElement('button');b.className='btn s';b.style.cssText='flex:0 0 auto;background:#fff;color:#111';b.textContent='إعادة المحاولة';b.onclick=()=>{e.remove();retry()};e.appendChild(b)}
+ else if(st!=='busy'){setTimeout(()=>{if(e.parentNode)e.remove()},7000)}
+};
+window.fbVerifySaved=async function(k,list){
+ const rows=(list||[]).filter(Boolean).map(x=>typeof x==='string'?{id:x}:x);
+ const ids=rows.map(r=>r.id);
+ if(!window.FB_ON){window.fbToast('ok','اتحفظ على هذا الجهاز');return{st:'ok'}}
+ if(!ME){window.fbToast('fail','لازم تسجل الدخول عشان السجل يتحفظ في السحابة');return{st:'fail',reason:'no-auth'}}
+ window.fbToast('busy','جارٍ التأكد إن السجل اتحفظ...');
+ const retry=()=>{window.fbRetrySaved(k,rows)};
+ const w=(typeof window.fbWaitIdle==='function')?await window.fbWaitIdle(90000):{ok:true};
+ if(!w||!w.ok){
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)window.fbToast('fail','مفيش إنترنت — السجل لسه مااتحفظش في السحابة',retry);
+  else if(w&&w.reason==='permission-denied')window.fbToast('fail','السجل مااتحفظش: مش عندك صلاحية تعديل الحضور',retry);
+  else window.fbToast('fail','السجل مااتحفظش في السحابة',retry);
+  return{st:'fail',reason:(w&&w.reason)||'unknown'}}
+ const c=await window.fbConfirmSaved(k,ids);
+ if(c&&c.ok){window.fbToast('ok','السجل اتحفظ في السحابة ✓');return{st:'ok'}}
+ window.fbToast('unconfirmed','مش قادر أتأكد إن السجل وصل للسحابة',retry);
+ return{st:'unconfirmed',reason:(c&&c.reason)||'read-failed'};
+};
+window.fbRetrySaved=async function(k,rows){
+ const D=APPX().D();(rows||[]).forEach(r=>{if(r&&r.id&&!D[k].some(x=>x.id===r.id))D[k].push(r)});
+ window._saveErr=null;
+ try{await push()}catch(e){}
+ return window.fbVerifySaved(k,rows);
+};
 function statusText(){if(!navigator.onLine)return '🟡 بدون إنترنت (هتتحفظ التعديلات لما النت يرجع)';return inflight?'🔄 جارٍ الحفظ...':'🟢 متصل ومتزامن'}
 function setStatus(){const e=document.getElementById('fbst');if(e)e.textContent=statusText()}
 window.navExtra=()=>{if(!ME)return'';const ios=/iphone|ipad/i.test(navigator.userAgent)&&!navigator.standalone;
