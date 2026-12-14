@@ -228,7 +228,7 @@ ${capped?`<p class="mut noprint">باعرض آخر ${CAP} سجل من ${allRows.
 ${shown.length?shown.map(r=>`<tr>${sh.map(c=>`<td>${c[0]==='st'||c[0]==='stage'?`<span class="tag ${/مرفوض|غياب|منتهي/.test(r[c[0]])?'b':/قيد|مفتوح|مخطط/.test(r[c[0]])?'w':''}">${esc(r[c[0]])}</span>`:esc(r[c[0]])}</td>`).join('')}${m.calc?m.calc(r).map(v=>`<td>${esc(v)}</td>`).join(''):''}
 <td class="noprint">${(m.acts||[]).map(([l],i)=>`<button class="btn s" onclick="act('${k}','${r.id}',${i})">${l}</button>`).join('')}${k==='emp'?'':`<button class="btn s g" onclick="genEdit('${k}','${r.id}')">تعديل</button>`}<button class="btn s r" onclick="del('${k}','${r.id}')">حذف</button></td></tr>`).join(''):`<tr><td colspan="${sh.length+3}" class="mut">${k==='att'?attEmpty():'لا توجد بيانات. أضف أول سجل من النموذج أعلاه.'}</td></tr>`}</table></div></div>`;
 $('#fm').onsubmit=e=>{e.preventDefault();const r={id:uid()};new FormData(e.target).forEach((v,n)=>r[n]=v);
-if(k==='emp'){if(!r.name.trim())return;const d=dupEmp(r);if(d){alert(d);return}}if(k==='lv'){const m=lvCheck(r);if(m){alert(m);return}}D[k].push(r);save();render()}}
+if(k==='emp'){if(!r.name.trim())return;const d=dupEmp(r);if(d){alert(d);return}}if(k==='lv'){const m=lvCheck(r);if(m){alert(m);return}}D[k].push(r);save();render();if(k==='att'&&window.fbVerifySaved)window.fbVerifySaved('att',[r])}}
 function act(k,id,i){const r=D[k].find(x=>x.id===id);M[k].acts[i][1](r);save();render()}
 function del(k,id){if(!confirm('تأكيد الحذف؟'))return;D[k]=D[k].filter(x=>x.id!==id);save();render()}
 function payrollOld(){
@@ -548,7 +548,7 @@ function chairEdit(){const c=D.chair||{title:'رئيس مجلس الإدارة',
 function editForm(title,fields,o,onSave,back){
 $('#main').innerHTML=`<h2>${title}</h2><div class="box"><form id="gf">${fields.map(([k,l,t,op])=>{const O=typeof op==='function'?op():op;return t==='sel'?`<label>${l}<select name="${k}">${[...new Set([o[k],...(O||[])].filter(Boolean))].map(x=>`<option ${x===o[k]?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`:t==='area'?`<label>${l}<textarea name="${k}" ${ta}>${esc(o[k]||'')}</textarea></label>`:`<label>${l}<input name="${k}" type="${t==='num'?'number':t||'text'}"${t==='num'?' step="any"':''} value="${esc(o[k]??'')}"></label>`}).join('')}<button class="btn">حفظ التعديلات</button> <button type="button" class="btn g" id="gc">إلغاء</button></form></div>`;
 $('#gc').onclick=back;$('#gf').onsubmit=e=>{e.preventDefault();const v={};new FormData(e.target).forEach((x,k)=>v[k]=x);onSave(v)}}
-function genEdit(k,id){const r=D[k].find(x=>x.id===id),m=M[k];editForm('تعديل: '+m.t,m.cols,r,v=>{m.cols.forEach(([f,,t])=>{r[f]=t==='num'?(+v[f]||0):v[f]});if(k==='att')delete r.xo;save();render()},()=>render())}
+function genEdit(k,id){const r=D[k].find(x=>x.id===id),m=M[k];editForm('تعديل: '+m.t,m.cols,r,v=>{m.cols.forEach(([f,,t])=>{r[f]=t==='num'?(+v[f]||0):v[f]});if(k==='att')delete r.xo;save();render();if(k==='att'&&window.fbVerifySaved)window.fbVerifySaved('att',[r])},()=>render())}
 function jobEdit(id){const j=D.jobs.find(x=>x.id===id);editForm('تعديل وظيفة',[['title','المسمى'],['dept','القسم','sel',DP],['kind','نوع الوظيفة','sel',['فنية','إدارية']],['kw','كلمات الفلترة'],['desc','الوصف الوظيفي','area'],['st','الحالة','sel',['محفوظة','معلنة','مشغولة']]],j,v=>{Object.assign(j,v);save();recruit()},()=>recruit())}
 function candEdit(id){const r=D.rec.find(x=>x.id===id);editForm('تعديل متقدم',[['name','الاسم'],['email','البريد الإلكتروني'],['phone','الهاتف'],['src','المصدر'],['stage','المرحلة','sel',RS],['cvText','نص السيرة الذاتية (للفلترة)','area']],r,v=>{const ch=v.cvText!==(r.cvText||'');Object.assign(r,v);if(ch){const j=D.jobs.find(x=>x.id===r.job)||{},k=kws(j.kw),t=(r.cvText+' '+r.name).toLowerCase();r.m=k.filter(x=>t.includes(x));r.p=k.length?Math.round(r.m.length/k.length*100):0}save();recruit()},()=>recruit())}
 const OLD=[['رقم البصمة','fp'],['الرقم الوظيفي','code'],['الاسم','name'],['الرقم القومي','nid'],['الرقم التأميني','insno'],['القسم','dept'],['الوظيفة','title'],['تاريخ التعيين','start'],['الراتب التأميني','ins'],['الأساسي','basic'],['البدلات','allow'],['الحافز','incent'],['استقطاع التأميني الطبي الخاص','med'],['السلف','loan']],ONUM=['ins','basic','allow','incent','med','loan'];
@@ -880,6 +880,6 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="extras.js?v=2.22.9"></script><script src="analytics.js?v=2.22.9"></script><script src="checkin.js?v=2.22.9"></script><script src="device.js?v=2.22.9"></script><script src="zkdev.js?v=2.22.9"></script><script src="memo.js?v=2.22.9"></script>
-<script type="module" src="cloud.js?v=2.22.9"></script>
+<script src="extras.js?v=2.23.0"></script><script src="analytics.js?v=2.23.0"></script><script src="checkin.js?v=2.23.0"></script><script src="device.js?v=2.23.0"></script><script src="zkdev.js?v=2.23.0"></script><script src="memo.js?v=2.23.0"></script>
+<script type="module" src="cloud.js?v=2.23.0"></script>
 </body></html>
