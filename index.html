@@ -221,9 +221,11 @@ const inp=c=>{const[id,l,t,o]=c;const op=typeof o==='function'?o():o;
 if(t==='sel')return`<label>${l}<select name="${id}">${op.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>`;
 return`<label>${l}<input name="${id}" type="${t==='num'?'number':t||'text'}" ${t==='num'?'value="0"':''}${id==='date'?` value="${today}"`:''}></label>`};
 const sh=m.show?cols.filter(c=>m.show.includes(c[0])):cols;
+const allRows=D[k]||[],CAP=300,capped=k==='att'&&allRows.length>CAP&&!window._attAll,shown=capped?allRows.slice(-CAP):allRows;
 $('#main').innerHTML=`<h2>${m.t}</h2><div class="box"><form id="fm">${cols.map(inp).join('')}<button class="btn">إضافة</button></form>
+${capped?`<p class="mut noprint">باعرض آخر ${CAP} سجل من ${allRows.length} — الأحدث تحت. <button class="btn s" onclick="window._attAll=1;render()">عرض كل السجلات</button></p>`:''}
 <div class="tw"><table><tr>${sh.map(c=>`<th>${c[1]}</th>`).join('')}${(m.calcH||[]).map(h=>`<th>${h}</th>`).join('')}<th class="noprint"></th></tr>
-${D[k].length?D[k].map(r=>`<tr>${sh.map(c=>`<td>${c[0]==='st'||c[0]==='stage'?`<span class="tag ${/مرفوض|غياب|منتهي/.test(r[c[0]])?'b':/قيد|مفتوح|مخطط/.test(r[c[0]])?'w':''}">${esc(r[c[0]])}</span>`:esc(r[c[0]])}</td>`).join('')}${m.calc?m.calc(r).map(v=>`<td>${esc(v)}</td>`).join(''):''}
+${shown.length?shown.map(r=>`<tr>${sh.map(c=>`<td>${c[0]==='st'||c[0]==='stage'?`<span class="tag ${/مرفوض|غياب|منتهي/.test(r[c[0]])?'b':/قيد|مفتوح|مخطط/.test(r[c[0]])?'w':''}">${esc(r[c[0]])}</span>`:esc(r[c[0]])}</td>`).join('')}${m.calc?m.calc(r).map(v=>`<td>${esc(v)}</td>`).join(''):''}
 <td class="noprint">${(m.acts||[]).map(([l],i)=>`<button class="btn s" onclick="act('${k}','${r.id}',${i})">${l}</button>`).join('')}${k==='emp'?'':`<button class="btn s g" onclick="genEdit('${k}','${r.id}')">تعديل</button>`}<button class="btn s r" onclick="del('${k}','${r.id}')">حذف</button></td></tr>`).join(''):`<tr><td colspan="${sh.length+3}" class="mut">${k==='att'?attEmpty():'لا توجد بيانات. أضف أول سجل من النموذج أعلاه.'}</td></tr>`}</table></div></div>`;
 $('#fm').onsubmit=e=>{e.preventDefault();const r={id:uid()};new FormData(e.target).forEach((v,n)=>r[n]=v);
 if(k==='emp'){if(!r.name.trim())return;const d=dupEmp(r);if(d){alert(d);return}}if(k==='lv'){const m=lvCheck(r);if(m){alert(m);return}}D[k].push(r);save();render()}}
@@ -398,10 +400,14 @@ const p2=n=>String(n).padStart(2,'0'),WD=['الأحد','الاثنين','الث�
 function dayInfoOld(r){if(r.st!=='حضور'&&r.st!=='مأمورية')return{l:0,e:0,h:0,o:0};if(r.xo)return r.xo;
 const c=attCalc(r),[s,len]=SH[r.shift]||SH['صباحي'],end=mn(s)+len*60;let e=0;if(end<1440&&r.out&&r.in&&mn(r.out)>mn(r.in))e=Math.max(0,end-mn(r.out));
 return{l:parseInt(c[0])||0,e,h:parseFloat(c[1])||0,o:parseFloat(c[2])||0}}
+/* فهرس حضور (موظف+تاريخ) بيتعمل مرة واحدة لكل عرض تقرير بدل بحث خطي لكل يوم لكل موظف */
+let _AI=null;
+function attIdxBuild(){const m=new Map();(D.att||[]).forEach(a=>{if(!a||!a.emp||typeof a.date!=='string')return;const k=a.emp+'\u0000'+a.date;if(!m.has(k))m.set(k,a)});return m}
+function attRow(e,dt){if(_AI){const r=_AI.get(e.name+'\u0000'+dt);return r||null}return (D.att||[]).find(a=>a&&a.emp===e.name&&a.date===dt)||null}
 /* أي سجل تاريخه فاضي أو شكله غلط مايقفش التقرير — بنتجاهله ونكمل */
 function monthRows(e,mo){const [y,m]=mo.split('-').map(Number),dim=new Date(y,m,0).getDate(),rest=D.rest??5,out=[];let end=0;
 (D.att||[]).forEach(a=>{if(!a||typeof a.date!=='string'||a.date.indexOf(mo)!==0)return;const d=+a.date.slice(8,10);if(d>end&&d<=dim)end=d});
-for(let d=1;d<=end;d++){const dt=`${mo}-${p2(d)}`;if(e.start&&dt<e.start)continue;const r=D.att.find(a=>a&&a.emp===e.name&&a.date===dt),wd=new Date(y,m-1,d).getDay();let st,i={l:0,e:0,h:0,o:0};
+for(let d=1;d<=end;d++){const dt=`${mo}-${p2(d)}`;if(e.start&&dt<e.start)continue;const r=attRow(e,dt),wd=new Date(y,m-1,d).getDay();let st,i={l:0,e:0,h:0,o:0};
 if(r&&(r.st==='حضور'||r.st==='مأمورية')){st=r.st;try{i=dayInfo(r)||i}catch(err){}}else if(r&&isHol(dt)&&(r.st==='غياب'||r.st==='إذن'))st='عطلة رسمية';else if(r)st=r.st==='غياب'?'غياب':r.st;else if(wd===rest)st='راحة';else if(isHol(dt))st='عطلة رسمية';
 else if((D.lv||[]).some(l=>l.emp===e.name&&l.st==='معتمدة'&&l.from<=dt&&dt<=l.to))st='إجازة';else st='غياب (غير موجود)';
 out.push({dt,wd,r,st,i})}return out}
@@ -465,7 +471,7 @@ function cycRange(mo){const P=APC(),st=Math.min(28,Math.max(1,+P.cycStart||21)),
 function cycRows(e,from,to){const P=APC(),out=[],rest=D.rest??5;let d=from,guard=0;
  while(d<=to&&guard++<400){const wd=new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10)).getDay();
   if(!(e.start&&d<e.start)&&!(e.end&&d>e.end)){
-   const r=(D.att||[]).find(a=>a&&a.emp===e.name&&a.date===d);let st,i={l:0,e:0,h:0,o:0};
+   const r=attRow(e,d);let st,i={l:0,e:0,h:0,o:0};
    if(r&&(r.st==='حضور'||r.st==='مأمورية')){st=r.st;try{i=dayInfo(r)||i}catch(err){}}
    else if(r&&isHol(d)&&(r.st==='غياب'||r.st==='إذن'))st='عطلة رسمية';
    else if(r)st=r.st==='غياب'?'غياب':r.st;
@@ -477,7 +483,8 @@ function cycRows(e,from,to){const P=APC(),out=[],rest=D.rest??5;let d=from,guard
   const n=new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10)+1);
   d=`${n.getFullYear()}-${p2(n.getMonth()+1)}-${p2(n.getDate())}`}
  return out}
-function repRun0(){const P=APC(),mo=window._rm||today.slice(0,7),q=nz(window._rq||''),re=window._re||'';let E=D.emp.filter(e=>!q||nz([e.name,e.code,e.fp,e.dept].join(' ')).includes(q));if(re)E=E.filter(e=>e.id===re);
+function repRun0(){_AI=attIdxBuild();try{return repRun0a()}finally{_AI=null}}
+function repRun0a(){const P=APC(),mo=window._rm||today.slice(0,7),q=nz(window._rq||''),re=window._re||'';let E=D.emp.filter(e=>!q||nz([e.name,e.code,e.fp,e.dept].join(' ')).includes(q));if(re)E=E.filter(e=>e.id===re);
 const useC=window._rc!==0,CR=useC?cycRange(mo):null,PER=useC?('من '+CR.from+' إلى '+CR.to):('شهر '+mo);
 const rowsOf=e=>useC?cycRows(e,CR.from,CR.to):monthRows(e,mo);
 const lm2=x=>(+x.i.l||0);
@@ -873,6 +880,6 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="extras.js?v=2.22.8"></script><script src="analytics.js?v=2.22.8"></script><script src="checkin.js?v=2.22.8"></script><script src="device.js?v=2.22.8"></script><script src="zkdev.js?v=2.22.8"></script><script src="memo.js?v=2.22.8"></script>
-<script type="module" src="cloud.js?v=2.22.8"></script>
+<script src="extras.js?v=2.22.9"></script><script src="analytics.js?v=2.22.9"></script><script src="checkin.js?v=2.22.9"></script><script src="device.js?v=2.22.9"></script><script src="zkdev.js?v=2.22.9"></script><script src="memo.js?v=2.22.9"></script>
+<script type="module" src="cloud.js?v=2.22.9"></script>
 </body></html>
