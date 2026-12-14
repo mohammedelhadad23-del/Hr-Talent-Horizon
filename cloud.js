@@ -280,12 +280,22 @@ window.guardRender=()=>{if(!ME)return false;const m=cur==='dash'?null:MODOF[cur]
  if((cur==='settings'&&ME.role!=='admin')||(cur==='dash'&&!canView('dash'))||(m&&level(m)==='none')){$('#main').innerHTML='<div class="box"><h2>غير مصرح</h2><p>ليس لديك صلاحية على هذا القسم.</p></div>';return true}return false};
 /* تأكيد من السيرفر نفسه: بنقرا السجلات اللي اتكتبت من السيرفر (مش من الكاش المحلي)
    عشان مانقولش «اتحفظ» غير لما تكون فعلًا وصلت */
-window.fbConfirmSaved=async function(k,ids){
+function sameRow(exp,srv){if(!exp)return true;if(!srv||typeof srv!=='object')return false;
+ for(const k of Object.keys(exp)){const a=exp[k],b=srv[k];
+  if(a&&typeof a==='object'){if(cj(a)!==cj(b))return false}
+  else if(a!==b)return false}
+ return true}
+window.fbConfirmSaved=async function(k,ids,rows){
  if(!ME)return{ok:false,reason:'no-auth'};
- const all=ids||[];const list=all.length<=6?all.slice():[all[0],all[1],all[Math.floor(all.length/2)],all[all.length-2],all[all.length-1]];
+ const all=ids||[];const ex={};
+ if(rows&&rows.length)rows.forEach(r=>{if(r&&r.id)ex[r.id]=r});
+ else{const D=APPX().D();(D[k]||[]).forEach(r=>{if(r&&r.id&&all.indexOf(r.id)>=0)ex[r.id]=r})}
+ const list=all.length<=6?all.slice():[all[0],all[1],all[Math.floor(all.length/2)],all[all.length-2],all[all.length-1]];
  if(!list.length)return{ok:true};
  try{
-  for(const id of list){const sn=await getDocFromServer(doc(db,'hr_'+k,id));if(!sn.exists())return{ok:false,reason:'not-on-server'}}
+  for(const id of list){const sn=await getDocFromServer(doc(db,'hr_'+k,id));if(!sn.exists())return{ok:false,reason:'not-on-server'};
+   if(ex[id]){let v=null;try{v=JSON.parse(sn.data().j)}catch(e){}
+    if(!sameRow(ex[id],v))return{ok:false,reason:'values-differ'}}}
   return{ok:true};
  }catch(e){return{ok:false,reason:(e&&(e.code||e.message))||'read-failed'}}
 };
@@ -310,7 +320,7 @@ window.fbToast=function(st,txt,retry){
  else if(st!=='busy'){setTimeout(()=>{if(e.parentNode)e.remove()},7000)}
 };
 window.fbVerifySaved=async function(k,list){
- const rows=(list||[]).filter(Boolean).map(x=>typeof x==='string'?{id:x}:x);
+ const rows=(list||[]).filter(Boolean).map(x=>typeof x==='string'?{id:x}:JSON.parse(JSON.stringify(x)));
  const ids=rows.map(r=>r.id);
  if(!window.FB_ON){window.fbToast('ok','اتحفظ على هذا الجهاز');return{st:'ok'}}
  if(!ME){window.fbToast('fail','لازم تسجل الدخول عشان السجل يتحفظ في السحابة');return{st:'fail',reason:'no-auth'}}
@@ -322,13 +332,16 @@ window.fbVerifySaved=async function(k,list){
   else if(w&&w.reason==='permission-denied')window.fbToast('fail','السجل مااتحفظش: مش عندك صلاحية تعديل الحضور',retry);
   else window.fbToast('fail','السجل مااتحفظش في السحابة',retry);
   return{st:'fail',reason:(w&&w.reason)||'unknown'}}
- const c=await window.fbConfirmSaved(k,ids);
+ const c=await window.fbConfirmSaved(k,ids,rows);
  if(c&&c.ok){window.fbToast('ok','السجل اتحفظ في السحابة ✓');return{st:'ok'}}
+ if(c&&c.reason==='values-differ'){window.fbToast('unconfirmed','في نسخة على السحابة مش مطابقة للي كتبته — اضغط إعادة المحاولة',retry);return{st:'unconfirmed',reason:'values-differ'}}
+ if(c&&c.reason==='not-on-server'){window.fbToast('unconfirmed','السجل لسه ماوصلش للسحابة — اضغط إعادة المحاولة',retry);return{st:'unconfirmed',reason:'not-on-server'}}
  window.fbToast('unconfirmed','مش قادر أتأكد إن السجل وصل للسحابة',retry);
  return{st:'unconfirmed',reason:(c&&c.reason)||'read-failed'};
 };
 window.fbRetrySaved=async function(k,rows){
- const D=APPX().D();(rows||[]).forEach(r=>{if(r&&r.id&&!D[k].some(x=>x.id===r.id))D[k].push(r)});
+ const D=APPX().D();(rows||[]).forEach(r=>{if(!r||!r.id)return;const i=D[k].findIndex(x=>x.id===r.id);
+  if(i<0)D[k].push(r);else D[k][i]=Object.assign({},D[k][i],r)});
  window._saveErr=null;
  try{await push()}catch(e){}
  return window.fbVerifySaved(k,rows);
