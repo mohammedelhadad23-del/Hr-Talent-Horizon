@@ -1,7 +1,7 @@
 /* طبقة السحابة: Firebase Auth + Firestore (مزامنة لحظية) + الصلاحيات */
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,createUserWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer,getCountFromServer,runTransaction} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,getDoc,getDocs,setDoc,updateDoc,writeBatch,onSnapshot,query,where,serverTimestamp,Timestamp,deleteDoc,getDocFromServer,getDocsFromServer,getCountFromServer,runTransaction} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec','apay'];
 const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
@@ -281,7 +281,7 @@ window.guardRender=()=>{if(!ME)return false;const m=cur==='dash'?null:MODOF[cur]
 /* تأكيد من السيرفر نفسه: بنقرا السجلات اللي اتكتبت من السيرفر (مش من الكاش المحلي)
    عشان مانقولش «اتحفظ» غير لما تكون فعلًا وصلت */
 function sameRow(exp,srv){if(!exp)return true;if(!srv||typeof srv!=='object')return false;
- for(const k of Object.keys(exp)){const a=exp[k],b=srv[k];
+ for(const k of Object.keys(exp)){if(k[0]==='_')continue;/* حقول داخلية للترتيب مش من بيانات السجل */const a=exp[k],b=srv[k];
   if(a&&typeof a==='object'){if(cj(a)!==cj(b))return false}
   else if(a!==b)return false}
  return true}
@@ -290,14 +290,23 @@ window.fbConfirmSaved=async function(k,ids,rows){
  const all=ids||[];const ex={};
  if(rows&&rows.length)rows.forEach(r=>{if(r&&r.id)ex[r.id]=r});
  else{const D=APPX().D();(D[k]||[]).forEach(r=>{if(r&&r.id&&all.indexOf(r.id)>=0)ex[r.id]=r})}
- const list=all.length<=6?all.slice():[all[0],all[1],all[Math.floor(all.length/2)],all[all.length-2],all[all.length-1]];
- if(!list.length)return{ok:true};
+ if(!all.length)return{ok:true,checked:0};
+ const missing=[],diff=[];
  try{
-  for(const id of list){const sn=await getDocFromServer(doc(db,'hr_'+k,id));if(!sn.exists())return{ok:false,reason:'not-on-server'};
-   if(ex[id]){let v=null;try{v=JSON.parse(sn.data().j)}catch(e){}
-    if(!sameRow(ex[id],v))return{ok:false,reason:'values-differ'}}}
-  return{ok:true};
- }catch(e){return{ok:false,reason:(e&&(e.code||e.message))||'read-failed'}}
+  if(all.length<=12){
+   for(const id of all){const sn=await getDocFromServer(doc(db,'hr_'+k,id));
+    if(!sn.exists()){missing.push(id);continue}
+    if(ex[id]){let v=null;try{v=JSON.parse(sn.data().j)}catch(e){}
+     if(!sameRow(ex[id],v))diff.push(id)}}
+  }else{
+   const snap=await getDocsFromServer(collection(db,'hr_'+k));
+   const srv={};snap.docs.forEach(d=>{try{srv[d.id]=JSON.parse(d.data().j)}catch(e){}});
+   for(const id of all){if(!(id in srv)){missing.push(id);continue}
+    if(ex[id]&&!sameRow(ex[id],srv[id]))diff.push(id)}
+  }
+  if(missing.length||diff.length)return{ok:false,reason:diff.length?'values-differ':(missing.length===all.length?'not-on-server':'partial'),missing,diff,checked:all.length,okCount:all.length-missing.length-diff.length};
+  return{ok:true,checked:all.length,okCount:all.length};
+ }catch(e){return{ok:false,reason:(e&&(e.code||e.message))||'read-failed',checked:all.length}}
 };
 /* ===== حالة الحفظ الحقيقية (بتتقرأ من شاشة اعتماد البصمات) ===== */
 window._saveErr=null;
