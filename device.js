@@ -187,7 +187,11 @@ function ui(){
  if(S.err)h+=`<div class="al" style="color:var(--bad);border-inline-start-color:var(--bad)">${E(S.err)}</div>`;
  if(S.save&&S.save.st==='saving')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⏳ جارٍ الحفظ في سجل الحضور…</b> بنستنى تأكيد الحفظ. متقفلش الصفحة قبل ما تظهر رسالة إن الحفظ خلص.</div>`;
  if(S.done&&(!S.save||S.save.st==='ok')){const d=S.done;h+=`<div class="al" style="background:#16a34a18;color:var(--ok);border-inline-start-color:var(--ok)"><b>✅ تم الاعتماد والحفظ:</b> ${d.add} يوم جديد، ${d.upd} يوم اتحدّث، ${d.skip} يوم مسجل قبل كده اتخطى${d.pinSet?`، و${d.pinSet} رقم بصمة اتسجل في ملف الموظف`:''}${d.noemp?`، و${d.noemp} يوم لسه من غير موظف`:''}${d.bad?`، و${d.bad} يوم وقتهم غير صالح اتخطى`:''}. <button class="btn s g noprint" style="margin-inline-start:8px" onclick="_at='log';render()">افتح سجل الحضور</button></div>`}
- if(S.save&&S.save.st==='unconfirmed')h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⚠️ لسه مش متأكدين إن الحفظ وصل للسحابة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
+ if(S.save&&S.save.st==='unconfirmed'){
+  const sv=S.save,miss=(sv.missing||[]).length,df=(sv.diff||[]).length,tot=sv.checked||(S.pend?S.pend.add+S.pend.upd:0);
+  const part=(sv.okCount&&tot)?` اتأكدنا من ${sv.okCount} من ${tot} يوم.`:'';
+  const det=miss||df?` (${miss?miss+' يوم لسه مش على السحابة':''}${miss&&df?' و':''}${df?df+' يوم على السحابة بقيمة مختلفة':''})`:'';
+  h+=`<div class="al" style="background:#d9770618;color:#b45309;border-inline-start-color:#d97709"><b>⚠️ الحفظ لسه مش مؤكد بالكامل.</b>${E(part)}${E(det)} ${E(devWhy(sv.reason))} ${S.pend&&S.pend.skipped?`<b>${S.pend.skipped} يوم اتخطى لأن فيه تعديل أحدث على السحابة.</b> `:''}<button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;}
  if(S.save&&S.save.st==='fail')h+=`<div class="al" style="background:#dc262618;color:var(--bad);border-inline-start-color:var(--bad)"><b>⚠️ الأيام دي مش متحفظة.</b> ${E(devWhy(S.save.reason))} ${S.pend?`(${S.pend.add+S.pend.upd} يوم لسه في الشاشة)`:''} لو قفلت الصفحة من غير حفظ هتضيع. <button class="btn s noprint" style="margin-inline-start:8px" onclick="devRetry()">حاول الحفظ تاني</button></div>`;
  if(S.note)h+=`<div class="al" style="background:#d9770618;color:var(--warn);border-inline-start-color:var(--warn)">${E(S.note)}</div>`;
  if(!S.rows)return h;
@@ -256,6 +260,8 @@ window.devReset=function(){S.name='';S.rows=null;S.err='';S.done=null;S.save=nul
 /* سبب الفشل بالعربي — بيتعرض في الرسالة بدل ما نقول «تم» على الفاضي */
 const devWhy=r=>{
  if(r==='not-on-server')return 'السحابة مكتبتش الأيام دي. اضغط «حاول الحفظ تاني».';
+ if(r==='partial')return 'في أيام من الملف لسه مش على السحابة. اضغط «حاول الحفظ تاني».';
+ if(r==='values-differ')return 'في أيام على السحابة بقيمة مختلفة عن اللي في الملف. اضغط «حاول الحفظ تاني» — ولو حد عدّلها بعد كده مش هتتكتب فوق تعديله.';
  if(r==='offline')return 'مفيش نت دلوقتي، فالأيام محفوظة على الجهاز بس ولسه موصلتش للسحابة. لما النت يرجع هتتزامن لوحدها.';
  if(r==='read-failed'||r==='unavailable')return 'مقدرتش أتأكد من السحابة إن الحفظ وصل. اتأكد من النت واضغط «حاول الحفظ تاني».';
  if(r==='no-auth')return 'إنت مش مسجل دخول للسحابة على المتصفح ده، فالحفظ مش رايح لأي مكان. سجّل دخول تاني واضغط «حاول الحفظ تاني».';
@@ -280,7 +286,9 @@ function devSave(){
   if(!S.pend)return;
   S.saving=true;S.save={st:'saving'};S.done=null;draw();
   window._saveErr=null;
-  const ids=S.pend.recs.map(r=>r.id);
+  const entries=S.pend.recs||[];
+  const ids=entries.map(x=>x.row.id);
+  const snap=entries.map(x=>({...JSON.parse(JSON.stringify(x.row)),id:x.row.id}));
   let threw='';
   try{save()}catch(e){threw=(e&&e.message)||'save-error'}
   let res;
@@ -293,21 +301,36 @@ function devSave(){
     if(res&&res.ok){
      if(typeof navigator!=='undefined'&&navigator.onLine===false)res={ok:false,unconfirmed:true,reason:'offline'};
      else if(typeof window.fbConfirmSaved==='function'){
-      const c=await window.fbConfirmSaved('att',ids);
-      res=c&&c.ok?{ok:true}:{ok:false,unconfirmed:true,reason:(c&&c.reason)||'read-failed'};
+      const c=await window.fbConfirmSaved('att',ids,snap);
+      res=c&&c.ok?{ok:true}:{ok:false,unconfirmed:true,reason:(c&&c.reason)||'read-failed',missing:(c&&c.missing)||[],diff:(c&&c.diff)||[],checked:(c&&c.checked||ids.length),okCount:(c&&c.okCount||0)};
      }
     }
    }
   }else res=devVerifyLocal(ids);
   S.saving=false;
   if(res&&res.ok){S.save={st:'ok'};S.done={add:S.pend.add,upd:S.pend.upd,skip:S.pend.skip,noemp:S.pend.noemp,pinSet:S.pend.pinSet,bad:S.pend.bad||0}}
-  else{S.done=null;S.save={st:res&&res.unconfirmed?'unconfirmed':'fail',reason:(res&&res.reason)||'unknown'}}
+  else{S.done=null;S.save={st:res&&res.unconfirmed?'unconfirmed':'fail',reason:(res&&res.reason)||'unknown',missing:(res&&res.missing)||[],diff:(res&&res.diff)||[],checked:(res&&res.checked)||0,okCount:(res&&res.okCount)||0}}
   draw();
  })();
 }
+/* إعادة المحاولة بنفس الأرقام: بنكتب القيم اللي اتكتبت أول مرة بس لو السجل لسه زي ما كان قبل المحاولة.
+   لو حد عدّل السجل على السحابة بعد كده، مش بنكتب فوق تعديله — بنسيبه ونقول إنه اتخطى. */
 window.devRetry=function(){
  if(!S.pend||S.saving)return;
- S.pend.recs.forEach(r=>{if(!D.att.some(a=>a.id===r.id))D.att.push(r)});
+ const skipped=[];
+ (S.pend.recs||[]).forEach(x=>{
+  const want=x.row,cur=D.att.find(a=>a.id===want.id);
+  const same=(a,b)=>!!a&&!!b&&a.in===b.in&&a.out===b.out&&(a.st||'')===(b.st||'');
+  if(!x.base){                       /* سجل جديد */
+   if(cur&&same(cur,want))return;    /* وصل فعلًا */
+   if(!cur)D.att.push(want);
+   return}
+  if(cur&&same(cur,want))return;     /* وصل فعلًا */
+  if(cur&&!same(cur,x.base)){skipped.push(want.id);return}  /* فيه تعديل أحدث على السحابة: مانكتبش فوقه */
+  if(cur){cur.in=want.in;cur.out=want.out;cur.st=want.st;cur.src='device'}
+  else D.att.push(want);
+ });
+ S.pend.skipped=skipped.length;
  return devSave();
 };
 window.devCommit=function(){
@@ -318,8 +341,8 @@ window.devCommit=function(){
   if(!g.emp){noemp++;return}
   if(badT(g)){bad++;return}
   if(g.st==='skip'){skip++;return}
-  if(g.ex){if(g.in)g.ex.in=g.in;if(g.out)g.ex.out=g.out;if(g.ex.st==='غياب')g.ex.st='حضور';g.ex.src='device';upd++}
-  else{const rec={id:uid(),emp:g.emp.name,date:g.date,shift:(typeof empShiftName==='function'&&empShiftName(g.emp.name))||D.shifts[0].name,in:g.in,out:g.out,st:'حضور',src:'device'};D.att.push(rec);recs.push(rec);add++}});
+  if(g.ex){const base={in:g.ex.in,out:g.ex.out,st:g.ex.st};if(g.in)g.ex.in=g.in;if(g.out)g.ex.out=g.out;if(g.ex.st==='غياب')g.ex.st='حضور';g.ex.src='device';upd++;recs.push({row:g.ex,base,upd:1})}
+  else{const rec={id:uid(),emp:g.emp.name,date:g.date,shift:(typeof empShiftName==='function'&&empShiftName(g.emp.name))||D.shifts[0].name,in:g.in,out:g.out,st:'حضور',src:'device'};D.att.push(rec);recs.push({row:rec,base:null,upd:0});add++}});
  Object.keys(S.links).forEach(pin=>{const e=(D.emp||[]).find(x=>x.id===S.links[pin]);if(e&&!String(e.fp||'').trim()){e.fp=pin;pinSet++}});
  S.links={};S.save=null;S.done=null;
  if(!(add||upd||pinSet)){
