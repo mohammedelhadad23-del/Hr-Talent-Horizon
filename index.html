@@ -880,10 +880,10 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="extras.js?v=2.24.0"></script><script src="analytics.js?v=2.24.0"></script><script src="checkin.js?v=2.24.0"></script><script src="device.js?v=2.24.0"></script><script src="zkdev.js?v=2.24.0"></script><script src="memo.js?v=2.24.0"></script>
-<script type="module" src="cloud.js?v=2.24.0"></script>
+<script src="extras.js?v=2.25.0"></script><script src="analytics.js?v=2.25.0"></script><script src="checkin.js?v=2.25.0"></script><script src="device.js?v=2.25.0"></script><script src="zkdev.js?v=2.25.0"></script><script src="memo.js?v=2.25.0"></script>
+<script type="module" src="cloud.js?v=2.25.0"></script>
 <script>
-/* v2.24.0 — قسم النماذج (doctpl.js مدمج) */
+/* v2.25.0 — قسم النماذج (doctpl.js مدمج) */
 /* HR Talent Horizon v2.24.0 — قسم النماذج (doctpl.js)
    - ترفع قالبك مرة واحدة (Word أو Excel فيه علامات {{الاسم}}، أو PDF/صورة وتحدد الخانات بالماوس).
    - تختار الموظف (والشهر لو المستند فيه قيم مرتب) والبرنامج يملا بياناته من ملف الموظف والمرتبات.
@@ -917,6 +917,12 @@ const FIELDS=[
  ['co','اسم الشركة'],['today','تاريخ اليوم'],['mo','شهر المرتب (YYYY-MM)'],['moAr','شهر المرتب بالعربي']
 ];
 const FLABEL={};FIELDS.forEach(f=>FLABEL[f[0]]=f[1]);
+const CFIELDS=[['c_name','اسم المنشأة'],['c_office','مكتب التأمين'],['c_regno','رقم المنشأة'],['c_sector','قطاع المنشأة'],
+ ['c_tax','رقم التسجيل الضريبي'],['c_cr','رقم السجل التجاري'],['c_cru','رقم السجل التجاري الموحد'],['c_phone','تليفون المنشأة'],
+ ['a_name','مقدم الطلب'],['a_role','صفة مقدم الطلب'],['a_ins','الرقم التأميني لمقدم الطلب'],['a_nid','الرقم القومي لمقدم الطلب']];
+const DFIELDS=[['dday','يوم التحرير'],['dmon','شهر التحرير'],['dyr','سنة التحرير (رقمين)'],['dfull','تاريخ التحرير كامل']];
+const SDFIELDS=[['sday','يوم الالتحاق'],['smon','شهر الالتحاق'],['syr','سنة الالتحاق (رقمين)']];
+CFIELDS.concat(DFIELDS).concat(SDFIELDS).forEach(f=>FLABEL[f[0]]=f[1]);
 const NORM=s=>String(s||'').replace(/[\s\u200f\u200e_\-:.]/g,'').replace(/^ال/,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').trim();
 const ALIAS={};const addAlias=(k,arr)=>arr.forEach(a=>{ALIAS[NORM(a)]=k});
 addAlias('name',['الاسم','اسم الموظف','اسم العامل','الاسم الرباعي','الاسم بالكامل','name']);
@@ -961,7 +967,8 @@ function values(e,mo,ar){
  const D=DD(),o={},N=n=>NUM(n,ar);
  o.name=e.name||'';o.nid=e.nid||'';o.insno=e.insno||'';o.code=e.code||'';o.fp=e.fp||'';
  o.title=e.title||'';o.dept=e.dept||'';o.mgr=e.mgr||'';o.type=e.type||'';
- o.start=DT(e.start);o.end=DT(e.end);o.birth=DT(e.birth||birthOf(e.nid));o.phone=e.phone||'';o.addr=e.addr||'';
+ o.start=DT(e.start);
+ const sd=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(e.start||''));o.sday=sd?sd[3]:'';o.smon=sd?sd[2]:'';o.syr=sd?sd[1].slice(2):'';o.end=DT(e.end);o.birth=DT(e.birth||birthOf(e.nid));o.phone=e.phone||'';o.addr=e.addr||'';
  o.basic=N(e.basic);o.ins=N(e.ins);o.allow=N(e.allow);o.incent=N(e.incent);o.trans=N(e.trans);
  o.med=N(e.med);o.fam=N(e.fam);o.loan=N(e.loan);
  let p={};try{p=(window.payRow2?window.payRow2(e,mo):null)||{}}catch(x){p={}}
@@ -972,6 +979,13 @@ function values(e,mo,ar){
  return o;
 }
 /* خريطة العلامات -> نص نهائي */
+function pageValues(tpl,e,mo,dt){
+ const v=values(e,mo,tpl&&tpl.nm===1),c=(tpl&&tpl.cst)||{};
+ CFIELDS.forEach(f=>{v[f[0]]=c[f[0]]!=null?String(c[f[0]]):''});
+ const D=(dt&&dt.d)||'',M=(dt&&dt.m)||'',Y=(dt&&dt.y)||'';
+ v.dday=D;v.dmon=M;v.dyr=Y;v.dfull=(D&&M&&Y)?(D+'/'+M+'/'+Y):'';
+ return v;
+}
 function mapValues(tpl,e,mo){
  const v=values(e,mo,tpl&&tpl.nm===1),out={};
  (tpl.f||[]).forEach(f=>{
@@ -1025,19 +1039,58 @@ async function imagePage(file){const u=await readURL(file),im=await imgFromSrc(u
  const c=document.createElement('canvas');c.width=im.naturalWidth||im.width;c.height=im.naturalHeight||im.height;
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0);
  return shrinkCanvas(c,1500).toDataURL('image/jpeg',0.9)}
-/* رسم القيم على صفحة (مواضع بالنسبة المئوية) */
-async function compose(pageUrl,pos,vals){
+/* رسم القيم على صفحة (مواضع بالنسبة المئوية) + جدول موظفين متكرر */
+function drawAt(x,W,H,p,v,or){
+ if(v==null||String(v)==='')return;
+ const mm=(or==='l')?297:210;
+ const fs=Math.max(6,(+p.fs||11)*25.4/72/mm*W);
+ x.font='600 '+fs+'px Tahoma,Arial,sans-serif';x.fillStyle='#000';
+ x.textAlign=p.al==='right'?'right':p.al==='center'?'center':'left';x.textBaseline='alphabetic';
+ x.fillText(String(v),(+p.x||0)/100*W,(+p.y||0)/100*H);
+}
+async function compose(pageUrl,pos,vals,tbl,rows,pg){
  const im=await imgFromSrc(pageUrl),W=im.naturalWidth||im.width,H=im.naturalHeight||im.height;
  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,0,0);
- (pos||[]).forEach(p=>{const v=vals[p.s];if(v==null||String(v)==='')return;
-  const fs=Math.max(6,(+p.fs||11)*25.4/72/210*W);
-  x.font='600 '+fs+'px Tahoma,Arial,sans-serif';x.fillStyle='#000';
-  x.textAlign=p.al==='right'?'right':p.al==='center'?'center':'left';x.textBaseline='alphabetic';
-  x.fillText(String(v),(+p.x||0)/100*W,(+p.y||0)/100*H)});
+ (pos||[]).forEach(p=>{if((p.pg==null?0:p.pg)!==(pg||0))return;drawAt(x,W,H,p,vals[p.s],p.or)})
+ if(tbl&&rows&&rows.length){
+  const t=(+tbl.y1||0),dy=(+tbl.dy||0),d0=(+tbl.dy0||0);
+  rows.forEach((r,i)=>{const y=i===0?t:t+dy+(i-1)*dy;
+   (tbl.cols||[]).forEach(col=>{drawAt(x,W,H,{x:col.x,y:y,fs:col.fs||tbl.fs||10,al:col.al||'center'},r[col.s],tbl.or||'p')})});
+ }
  return c;
 }
-
+/* ===== إعداد جاهز لنموذج س2 (إقرار + نموذج رقم ٢) — مواضع محسوبة على نفس الصفحتين الممسوحتين ===== */
+const PRESET_S2={
+ pos:[
+  {s:'a_name',pg:0,x:49.5,y:8.9,fs:11,al:'center'},
+  {s:'a_role',pg:0,x:35,y:8.9,fs:11,al:'center'},
+  {s:'dyr',pg:0,x:84.8,y:38.1,fs:10,al:'center'},
+  {s:'dday',pg:0,x:82.8,y:38.1,fs:10,al:'center'},
+  {s:'dmon',pg:0,x:80.8,y:38.1,fs:10,al:'center'},
+  {s:'c_office',pg:1,x:88.5,y:8.4,fs:9,al:'right'},
+  {s:'c_regno',pg:1,x:8.6,y:8.5,fs:9,al:'left'},
+  {s:'dyr',pg:1,x:36.2,y:16.5,fs:10,al:'center'},
+  {s:'dday',pg:1,x:33.8,y:16.5,fs:10,al:'center'},
+  {s:'dmon',pg:1,x:31.6,y:16.5,fs:10,al:'center'},
+  {s:'a_name',pg:1,x:88.0,y:27.4,fs:9,al:'right'},
+  {s:'a_role',pg:1,x:58.0,y:27.4,fs:9,al:'right'},
+  {s:'a_ins',pg:1,x:8.6,y:27.6,fs:9,al:'left'},
+  {s:'a_nid',pg:1,x:56.0,y:31.5,fs:9,al:'left'},
+  {s:'c_phone',pg:1,x:10.5,y:31.5,fs:9,al:'right'},
+  {s:'c_name',pg:1,x:73.5,y:35.3,fs:8,al:'right'},
+  {s:'c_sector',pg:1,x:43.5,y:35.3,fs:9,al:'right'},
+  {s:'c_tax',pg:1,x:9.5,y:35.3,fs:9,al:'right'},
+  {s:'c_cr',pg:1,x:71.5,y:39.4,fs:9,al:'right'},
+  {s:'c_cru',pg:1,x:29.5,y:39.4,fs:9,al:'right'}
+ ],
+ tbl:{pg:1,or:'l',y1:56.6,dy:3.55,dy0:4.2,rows:11,fs:9,cols:[
+  {s:'insno',x:86.8,al:'center',fs:9},{s:'name',x:69.3,al:'center',fs:8.5},
+  {s:'nid',x:49.6,al:'center',fs:8},{s:'sday',x:36.1,al:'center',fs:8},
+  {s:'smon',x:31.6,al:'center',fs:8},{s:'syr',x:26.2,al:'center',fs:8},
+  {s:'ins',x:18.3,al:'center',fs:8},{s:'gross',x:8.8,al:'center',fs:8}]},
+ cst:{c_name:'',c_office:'',c_regno:'',c_sector:'',c_tax:'',c_cr:'',c_cru:'',c_phone:'',a_name:'',a_role:'',a_ins:'',a_nid:''}
+};
 /* ===== الحالة والواجهة ===== */
 const TS=window._ts={view:'list',items:null,err:'',busy:'',draft:null,cur:null,emp:'',mo:'',out:null,add:null,pg:0,msg:''};
 const $=s=>document.querySelector(s);
@@ -1080,7 +1133,7 @@ function vList(){
   <p class="mut" style="margin-top:8px">ملف Word/Excel أقصى ١٫٥ ميجا. PDF لحد ٨ صفحات.</p></div>`;
  h+=`<div class="box"><div class="top"><h3>النماذج المحفوظة (${items.length})</h3></div>
  <div class="tw"><table><tr><th>النموذج</th><th>النوع</th><th>الخانات</th><th>آخر تحديث</th><th></th></tr>
- ${items.map(t=>`<tr><td><b>${E(t.n)}</b></td><td>${t.k==='docx'?'Word':t.k==='xlsx'?'Excel':t.k==='page'?'PDF/صورة':E(t.k)}</td><td>${t.k==='page'?(t.pos||[]).length:(t.f||[]).length}</td><td>${E(String(t.at||'').slice(0,10))}</td>
+ ${items.map(t=>`<tr><td><b>${E(t.n)}</b></td><td>${t.k==='docx'?'Word':t.k==='xlsx'?'Excel':t.k==='page'?'PDF/صورة':E(t.k)}</td><td>${t.k==='page'?((t.pos||[]).length+(t.tbl?' + جدول':'')||0):(t.f||[]).length}</td><td>${E(String(t.at||'').slice(0,10))}</td>
   <td class="noprint"><button class="btn s" onclick="tplOpen('${t.id}')">إنشاء مستند</button>${can?` <button class="btn s r" onclick="tplDel('${t.id}','${E(t.n).replace(/'/g,'')}')">حذف</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">مفيش نماذج محفوظة بعد. ارفع قالبك من فوق.</td></tr>'}
  </table></div></div>`+helpBox();
  $('#main').innerHTML=h;
@@ -1138,62 +1191,110 @@ window.tplCancel=()=>{TS.draft=null;TS.out=null;TS.view='list';TS.busy='';RENDER
 window.tplBack=()=>{TS.cur=null;TS.out=null;TS.view='list';RENDER()};
 /* ===== شاشة تحديد الخانات (PDF/صورة) ===== */
 function vPlace(){
- const d=TS.draft,pg=TS.pages||d.pages||[],cur=pg[TS.pg]||pg[0]||'';
+ const d=TS.draft,pg=d.pages||[],cur=pg[TS.pg]||pg[0]||'';
+ const tbl=d.tbl;
  let h=`<div class="top"><h2>📄 ${E(d.n)}</h2><div class="noprint"><button class="btn g" onclick="tplCancel()">إلغاء</button></div></div>`;
  h+=`<div class="box"><h3>اسم النموذج في القائمة</h3><label>الاسم<input id="tpn" value="${E(d.n)}"></label>
  <label>شكل الأرقام<select onchange="tplNum(this.value)"><option value="0" ${d.nm?'':'selected'}>9,020</option><option value="1" ${d.nm?'selected':''}>٩٬٠٢٠</option></select></label>
+ <label>اتجاه الورقة<select onchange="tplOr(this.value)"><option value="p" ${d.or==='l'?'':'selected'}>طولي A4</option><option value="l" ${d.or==='l'?'selected':''}>عرضي A4</option></select></label>
  ${pg.length>1?`<label>الصفحة<select onchange="tplPg(+this.value)">${pg.map((_,i)=>`<option value="${i}" ${i===TS.pg?'selected':''}>${i+1}</option>`).join('')}</select></label>`:''}</div>`;
- h+=`<div class="box"><div class="top"><h3>حدد مكان كل بيان على النموذج</h3></div>
- <p class="mut">اختار البيان وحجم الخط والمحاذاة، اضغط «إضافة خانة»، وبعدين اضغط على الصفحة في المكان اللي القيمة تتكتب فيه. تقدر تسحب أي خانة تظبط مكانها، أو تحذفها من الجدول تحت.</p>
+ if(pg.length===2)h+=`<div class="box noprint"><h3>نموذج جاهز</h3><p class="mut">لو الصفحتين دول هما «إقرار + نموذج رقم ٢» بتاع التأمينات، اضغط الزرار ده وتلاقي الخانات كلها متحددة مكانها.</p><button class="btn" onclick="tplPreset()">تطبيق إعداد س2 الجاهز</button></div>`;
+ h+=`<div class="box"><div class="top"><h3>بيانات المنشأة (تتكتب مرة واحدة)</h3></div><p class="mut">القيم دي بتتخزن مع النموذج، مش من ملف الموظف.</p>
+ <div style="display:flex;gap:10px;flex-wrap:wrap">${CFIELDS.map(f=>`<label style="min-width:180px">${f[1]}<input value="${E((d.cst||{})[f[0]]||'')}" oninput="tplCst('${f[0]}',this.value)"></label>`).join('')}</div></div>`;
+ h+=`<div class="box"><div class="top"><h3>جدول المؤمن عليهم</h3>${tbl?`<button class="btn s r noprint" onclick="tplTblDel()">حذف الجدول</button>`:''}</div>`;
+ if(!tbl){
+  h+=`<p class="mut">لو الصفحة فيها جدول بأسماء الموظفين، اضغط «إضافة جدول» واختار كل عمود وحدد مكانه في أول صف، وبعدين حدد ارتفاع الصف.</p><button class="btn noprint" onclick="tplTblNew()">➕ إضافة جدول</button>`;
+ }else{
+  h+=`<div class="noprint" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+   <label>عدد الصفوف<input type="number" value="${tbl.rows||12}" min="1" max="40" style="min-width:70px" oninput="tplTblRows(+this.value)"></label>
+   <label>ارتفاع الصف %<input type="number" step="0.05" value="${(tbl.dy||0).toFixed(2)}" style="min-width:80px" oninput="tplTblDy(+this.value)"></label>
+   <label>البيان في العمود الجديد<select id="tca">${CFIELDS.concat(FIELDS).map(f=>`<option value="${f[0]}">${f[1]}</option>`).join('')}<option value="sday">يوم الالتحاق</option><option value="smon">شهر الالتحاق</option><option value="syr">سنة الالتحاق (رقمين)</option></select></label>
+   <button class="btn s" onclick="tplColMode()">إضافة عمود — اضغط في أول صف</button>
+   <button class="btn s g" onclick="tplRow2Mode()">تحديد ارتفاع الصف بالماوس</button>
+  </div>`;
+  h+=`<div class="tw" style="margin-top:8px"><table><tr><th>العمود</th><th>الموضع %</th><th></th></tr>${(tbl.cols||[]).map((c,i)=>`<tr><td>${E(FLABEL[c.s]||c.s)}</td><td>${(+c.x).toFixed(1)}</td><td><button class="btn s r" onclick="tplColDel(${i})">حذف</button></td></tr>`).join('')||'<tr><td colspan="3" class="mut">مفيش أعمدة بعد.</td></tr>'}</table></div>`;
+ }
+ h+=`</div>`;
+ h+=`<div class="box"><div class="top"><h3>خانات مفردة على الصفحة ${TS.pg+1}</h3></div>
  <div class="noprint" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-  <label>البيان<select id="tpa">${FIELDS.map(f=>`<option value="${f[0]}">${f[1]}</option>`).join('')}</select></label>
+  <label>البيان<select id="tpa">${CFIELDS.concat(DFIELDS).concat(FIELDS).map(f=>`<option value="${f[0]}">${f[1]}</option>`).join('')}</select></label>
   <label>حجم الخط<input id="tpf" type="number" value="11" min="6" max="40" style="min-width:70px"></label>
   <label>المحاذاة<select id="tpal"><option value="left">تبدأ من النقطة</option><option value="right">تنتهي عند النقطة</option><option value="center">متوسطة على النقطة</option></select></label>
   <button class="btn s" onclick="tplAddMode()">➕ إضافة خانة — اضغط على الصفحة</button>
  </div>${TS.msg?`<p class="mut" style="color:var(--acc2)">${E(TS.msg)}</p>`:''}
  <div id="tpgW" style="position:relative;display:inline-block;max-width:100%;margin-top:10px">
-  <img id="tpgI" src="${cur}" style="display:block;width:100%;max-width:820px;border:1px solid var(--line);cursor:crosshair">
-  ${(d.pos||[]).map((q,i)=>`<div class="tpm" data-i="${i}" style="position:absolute;left:${q.x}%;top:${q.y}%;transform:translate(0,-100%);background:#e0e7ffdd;border:1px solid #4338ca;color:#1e1b4b;font-size:11px;padding:1px 4px;border-radius:4px;white-space:nowrap;cursor:move;user-select:none">${E(FLABEL[q.s]||q.s)}</div>`).join('')}
+  <img id="tpgI" src="${cur}" style="display:block;width:100%;max-width:900px;border:1px solid var(--line);cursor:crosshair">
+  ${(d.pos||[]).map((q,i)=>{if((q.pg==null?0:q.pg)!==TS.pg)return '';return `<div class="tpm" data-i="${i}" style="position:absolute;left:${q.x}%;top:${q.y}%;transform:translate(0,-100%);background:#e0e7ffdd;border:1px solid #4338ca;color:#1e1b4b;font-size:11px;padding:1px 4px;border-radius:4px;white-space:nowrap;cursor:move;user-select:none">${E(FLABEL[q.s]||q.s)}</div>`}).join('')}
+  ${tbl&&(tbl.pg==null?0:tbl.pg)===TS.pg?(tbl.cols||[]).map((c,i)=>`<div class="tpc" data-c="${i}" style="position:absolute;left:${c.x}%;top:${tbl.y1||0}%;transform:translate(-50%,-100%);background:#dcfce7dd;border:1px solid #15803d;color:#14532d;font-size:10px;padding:0 3px;border-radius:3px;white-space:nowrap;cursor:move;user-select:none">${E(FLABEL[c.s]||c.s)}</div>`).join('')+Array.from({length:Math.min(40,(tbl.rows||0))},(_,r)=>r?`<div style="position:absolute;left:0;right:0;top:${(tbl.y1||0)+r*(tbl.dy||0)}%;border-top:1px dashed #22c55e55;pointer-events:none"></div>`:'').join(''):''}
  </div>
- <div class="tw" style="margin-top:12px"><table><tr><th>البيان</th><th>الموضع</th><th>حجم الخط</th><th>المحاذاة</th><th></th></tr>
- ${(d.pos||[]).map((q,i)=>`<tr><td>${E(FLABEL[q.s]||q.s)}</td><td>${(+q.x).toFixed(1)}% , ${(+q.y).toFixed(1)}%</td>
+ <div class="tw" style="margin-top:12px"><table><tr><th>البيان</th><th>الصفحة</th><th>الموضع</th><th>حجم الخط</th><th>المحاذاة</th><th></th></tr>
+ ${(d.pos||[]).map((q,i)=>`<tr><td>${E(FLABEL[q.s]||q.s)}</td><td>${(q.pg==null?0:q.pg)+1}</td><td>${(+q.x).toFixed(1)}% , ${(+q.y).toFixed(1)}%</td>
   <td><input type="number" value="${q.fs}" min="6" max="40" style="min-width:60px" oninput="tplPosSet(${i},'fs',+this.value)"></td>
   <td><select onchange="tplPosSet(${i},'al',this.value)">${['left','right','center'].map(a=>`<option value="${a}" ${q.al===a?'selected':''}>${a==='left'?'شمال':a==='right'?'يمين':'وسط'}</option>`).join('')}</select></td>
-  <td><button class="btn s r" onclick="tplPosDel(${i})">حذف</button></td></tr>`).join('')||'<tr><td colspan="5" class="mut">مفيش خانات بعد.</td></tr>'}
+  <td><button class="btn s r" onclick="tplPosDel(${i})">حذف</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">مفيش خانات مفردة.</td></tr>'}
  </table></div></div><div class="noprint"><button class="btn" onclick="tplSave()">حفظ النموذج</button></div>`;
  $('#main').innerHTML=h;
  bindPlace();
 }
 function bindPlace(){
  const w=document.getElementById('tpgW'),img=document.getElementById('tpgI');if(!w||!img)return;
+ const pct=ev=>{const r=img.getBoundingClientRect();return{x:Math.round((ev.clientX-r.left)/r.width*10000)/100,y:Math.round((ev.clientY-r.top)/r.height*10000)/100}};
  img.onclick=ev=>{
-  if(!TS.add)return;
-  const r=img.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*100,y=(ev.clientY-r.top)/r.height*100;
-  TS.draft.pos=TS.draft.pos||[];
-  TS.draft.pos.push({s:TS.add.f,x:Math.round(x*100)/100,y:Math.round(y*100)/100,fs:TS.add.fs,al:TS.add.al,pg:TS.pg});
-  TS.msg='اتضافت خانة '+FLABEL[TS.add.f]+' — اضغط على الصفحة تاني لو عايز تضيف نفس البيان في مكان آخر، أو احفظ.';
+  const a=TS.add;if(!a)return;
+  const p=pct(ev),d=TS.draft;
+  if(a.kind==='col'){
+   d.tbl=d.tbl||{pg:TS.pg,y1:null,dy:0,rows:12,fs:10,cols:[]};
+   if(d.tbl.y1==null)d.tbl.y1=p.y;
+   d.tbl.cols=d.tbl.cols||[];
+   d.tbl.cols.push({s:a.f,x:p.x,al:'center',fs:10});
+   TS.msg='اتضاف عمود '+FLABEL[a.f]+' في أول صف. اختار العمود اللي بعده، ولما تخلص اضغط «تحديد ارتفاع الصف بالماوس».';
+   vPlace();return;
+  }
+  if(a.kind==='row2'){
+   const t=d.tbl;if(t&&t.y1!=null&&p.y>t.y1){t.dy=Math.round((p.y-t.y1)*100)/100;TS.msg='ارتفاع الصف اتحدد: '+t.dy+'% — عدد الصفوف '+t.rows}
+   TS.add=null;vPlace();return;
+  }
+  d.pos=d.pos||[];
+  d.pos.push({s:a.f,x:p.x,y:p.y,fs:a.fs,al:a.al,pg:TS.pg});
+  TS.msg='اتضافت خانة '+FLABEL[a.f]+'.';
   vPlace();
  };
- w.querySelectorAll('.tpm').forEach(el=>{
-  el.addEventListener('pointerdown',ev=>{
+ const drag=(el,get,set)=>{el.addEventListener('pointerdown',ev=>{
    ev.preventDefault();ev.stopPropagation();
-   const i=+el.dataset.i,rect=img.getBoundingClientRect();
-   const move=e2=>{const x=Math.max(0,Math.min(100,(e2.clientX-rect.left)/rect.width*100)),y=Math.max(0,Math.min(100,(e2.clientY-rect.top)/rect.height*100));
-    TS.draft.pos[i].x=Math.round(x*100)/100;TS.draft.pos[i].y=Math.round(y*100)/100;el.style.left=x+'%';el.style.top=y+'%'};
+   const r=img.getBoundingClientRect();
+   const move=e2=>{const x=Math.max(0,Math.min(100,(e2.clientX-r.left)/r.width*100)),y=Math.max(0,Math.min(100,(e2.clientY-r.top)/r.height*100));
+    set(Math.round(x*100)/100,Math.round(y*100)/100);el.style.left=x+'%';el.style.top=y+'%'};
    const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);vPlace()};
-   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
-  });
- });
+   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up)})};
+ w.querySelectorAll('.tpm').forEach(el=>{const i=+el.dataset.i;drag(el,null,(x,y)=>{TS.draft.pos[i].x=x;TS.draft.pos[i].y=y})});
+ w.querySelectorAll('.tpc').forEach(el=>{const i=+el.dataset.c;drag(el,null,(x,y)=>{TS.draft.tbl.cols[i].x=x;if(TS.draft.tbl.y1!=null&&Math.abs(y-TS.draft.tbl.y1)>1)TS.draft.tbl.y1=y})});
 }
 window.tplAddMode=()=>{
  const s=document.getElementById('tpa'),f=document.getElementById('tpf'),a=document.getElementById('tpal');
- TS.add={f:(s&&s.value)||'name',fs:+((f&&f.value)||11),al:(a&&a.value)||'left'};
+ TS.add={kind:'pos',f:(s&&s.value)||'name',fs:+((f&&f.value)||11),al:(a&&a.value)||'left'};
  TS.msg='اضغط على الصفحة في المكان اللي خانة «'+(FLABEL[TS.add.f]||'')+'» تتكتب فيه.';
  vPlace();
 };
-window.tplNum=v=>{TS.draft.nm=+v||0};window.tplPg=i=>{TS.pg=i;TS.msg='';vPlace()};
+window.tplColMode=()=>{const s=document.getElementById('tca');TS.add={kind:'col',f:(s&&s.value)||'name'};TS.msg='اضغط في أول صف عند العمود الجديد.';vPlace()};
+window.tplRow2Mode=()=>{if(!TS.draft.tbl){alert('أضف الجدول الأول');return}TS.add={kind:'row2'};TS.msg='اضغط في نفس العمود بس في الصف التاني عشان نحسب ارتفاع الصف.';vPlace()};
+window.tplTblNew=()=>{TS.draft.tbl={pg:TS.pg,y1:null,dy:3.4,rows:12,fs:10,cols:[]};TS.add={kind:'col',f:'insno'};TS.msg='اضغط في أول صف عند أول عمود (مثلاً الرقم التأميني).';vPlace()};
+window.tplTblDel=()=>{TS.draft.tbl=null;TS.add=null;vPlace()};
+window.tplTblRows=v=>{if(TS.draft.tbl)TS.draft.tbl.rows=Math.max(1,Math.min(40,+v||1))};
+window.tplTblDy=v=>{if(TS.draft.tbl)TS.draft.tbl.dy=+v||0};
+window.tplColDel=i=>{TS.draft.tbl.cols.splice(i,1);vPlace()};
+window.tplCst=(k,v)=>{TS.draft.cst=TS.draft.cst||{};TS.draft.cst[k]=v};
+window.tplOr=v=>{TS.draft.or=v};
+window.tplNum=v=>{TS.draft.nm=+v||0};
+window.tplPg=i=>{TS.pg=i;TS.msg='';vPlace()};
 window.tplPosSet=(i,k,v)=>{TS.draft.pos[i][k]=v;if(k==='al')vPlace()};
 window.tplPosDel=i=>{TS.draft.pos.splice(i,1);vPlace()};
+window.tplPreset=()=>{
+ const d=TS.draft;if(!d||!d.pages||d.pages.length<2){alert('ارفع صفحتين الأول');return}
+ Object.assign(d,{or:'l',nm:0,pos:PRESET_S2.pos.map(x=>({...x})),tbl:JSON.parse(JSON.stringify(PRESET_S2.tbl)),cst:Object.assign({},(d.cst||{}),PRESET_S2.cst)});
+ if(!d.cst.c_name){const D=DD();if(D.decLH&&D.decLH.company)d.cst.c_name=D.decLH.company}
+ TS.pg=0;TS.msg='تم تطبيق إعداد س2: صفحة الإقرار + صفحة النموذج. راجع الخانات بالماوس وعدّل اللي محتاج.';
+ vPlace();
+};
 /* ===== حفظ / فتح / حذف ===== */
 window.tplSave=async()=>{
  const d=TS.draft;if(!d)return;
@@ -1202,7 +1303,7 @@ window.tplSave=async()=>{
  if(d.k!=='page'&&!(d.f||[]).length){alert('القالب مافيهوش علامات، مش هينفع يتملا');return}
  if(d.k==='page'&&!(d.pos||[]).length){alert('حدد مكان خانة واحدة على الأقل على الصفحة');return}
  TS.busy='جارٍ حفظ النموذج...';RENDER();
- const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,nm:(+d.nm||0),f:d.f||[],pos:d.pos||[],pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
+ const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,nm:(+d.nm||0),or:d.or||'p',f:d.f||[],pos:d.pos||[],tbl:d.tbl||null,cst:d.cst||{},pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
  try{
   const r=await window.TPLIO.put(t);
   if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحفظ');
@@ -1236,37 +1337,67 @@ function vGen(){
  const D=DD(),emps=(D.emp||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
  if(!TS.emp&&emps.length)TS.emp=emps[0].id;
  if(!TS.mo)TS.mo=((PYM0()||String(TODAYV()).slice(0,7)));
- const needMo=(t.k==='docx'||t.k==='xlsx');
+ const isPage=t.k==='page',multi=!!(t.tbl&&t.tbl.cols&&t.tbl.cols.length);
+ const sel=TS.sel||[];
+ if(!TS.dd&&!TS.dm&&!TS.dy){const p=String(TODAYV()).split('-');TS.dy=p[0].slice(2);TS.dm=p[1];TS.dd=p[2]}
  let h=`<div class="top"><h2>📄 ${E(t.n)}</h2><div class="noprint"><button class="btn g" onclick="tplBack()">رجوع للقائمة</button></div></div>`;
  if(TS.busy)h+=`<div class="al">${E(TS.busy)}</div>`;
- h+=`<div class="box noprint"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-  <label>الموظف<select id="tpe" onchange="tplEmp(this.value)">${emps.map(e=>`<option value="${e.id}" ${TS.emp===e.id?'selected':''}>${E(e.name)}${e.code?' — '+E(e.code):''}</option>`).join('')||'<option value="">مفيش موظفين</option>'}</select></label>
-  ${needMo?`<label>شهر المرتب<input type="month" id="tpm" value="${E(TS.mo)}" onchange="tplMo(this.value)"></label>`:''}
-  <button class="btn" onclick="tplGen()">إنشاء المستند</button></div>
-  <p class="mut" style="margin-top:6px">${t.k==='page'?'القيم بتترسم على صفحة النموذج في الأماكن اللي حددتها.':'القيم بتتحط مكان العلامات جوه القالب، والتنسيق زي ما هو في ملفك.'}</p></div>`;
+ h+=`<div class="box noprint">`;
+ if(multi){
+  h+=`<h3>الموظفين اللي هيتطبعوا في الجدول (${sel.length} مختار)</h3>
+  <p class="mut">الترتيب هنا هو ترتيب الصفوف. الصفحة بتاخد ${+t.tbl.rows||12} صف — لو اخترت أكتر، البرنامج يطلع صفحة إضافية بالباقي.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:start">
+   <select id="tsel" multiple size="10" style="min-width:320px;height:auto" onchange="tplSelPick(this)">${emps.map(e=>`<option value="${e.id}" ${sel.indexOf(e.id)>=0?'selected':''}>${E(e.name)}${e.code?' — '+E(e.code):''}${e.insno?' — تأميني '+E(e.insno):''}</option>`).join('')}</select>
+   <div style="display:flex;flex-direction:column;gap:6px">
+    <button class="btn s" onclick="tplSelAll()">تحديد الكل</button>
+    <button class="btn s g" onclick="tplSelNone()">مسح التحديد</button>
+    <button class="btn s g" onclick="tplSelInsured()">اللي ليهم أجر تأميني بس</button>
+   </div>
+  </div>`;
+ }else{
+  h+=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+   <label>الموظف<select id="tpe" onchange="tplEmp(this.value)">${emps.map(e=>`<option value="${e.id}" ${TS.emp===e.id?'selected':''}>${E(e.name)}${e.code?' — '+E(e.code):''}</option>`).join('')||'<option value="">مفيش موظفين</option>'}</select></label>`;
+ }
+ if(!isPage)h+=`<label>شهر المرتب<input type="month" id="tpm" value="${E(TS.mo)}" onchange="tplMo(this.value)"></label>`;
+ h+=`</div>`;
+ if(isPage){
+  h+=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px">
+   <label>يوم التحرير<input type="number" min="1" max="31" value="${E(TS.dd)}" style="min-width:70px" onchange="tplDt('dd',this.value)"></label>
+   <label>شهر التحرير<input type="number" min="1" max="12" value="${E(TS.dm)}" style="min-width:70px" onchange="tplDt('dm',this.value)"></label>
+   <label>سنة التحرير (رقمين)<input type="number" min="0" max="99" value="${E(TS.dy)}" style="min-width:70px" onchange="tplDt('dy',this.value)"></label>
+   <label>شهر المرتب<input type="month" value="${E(TS.mo)}" onchange="tplMo(this.value)"></label>
+  </div>`;
+ }
+ h+=`<div style="margin-top:10px"><button class="btn" onclick="tplGen()">إنشاء المستند</button></div>
+  <p class="mut" style="margin-top:6px">${isPage?'القيم بتترسم على صفحة النموذج في الأماكن اللي حددتها.':'القيم بتتحط مكان العلامات جوه القالب، والتنسيق زي ما هو في ملفك.'}</p></div>`;
  if(TS.out)h+=TS.out.html;
  $('#main').innerHTML=h;
 }
 window.tplEmp=v=>{TS.emp=v;TS.out=null;vGen()};
 window.tplMo=v=>{TS.mo=v;TS.out=null;vGen()};
+window.tplDt=(k,v)=>{TS[k]=v};
+window.tplSelPick=sel=>{TS.sel=[...sel.selectedOptions].map(o=>o.value);vGen()};
+window.tplSelAll=()=>{const D=DD();TS.sel=(D.emp||[]).map(e=>e.id);vGen()};
+window.tplSelNone=()=>{TS.sel=[];vGen()};
+window.tplSelInsured=()=>{const D=DD();TS.sel=(D.emp||[]).filter(e=>+e.ins>0).map(e=>e.id);vGen()};
 const dlBlob=(blob,name)=>{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
-const safeName=s=>String(s||'').replace(/[\\/:*?"<>|]+/g,'-').slice(0,80);
+const safeName=s=>String(s||'').replace(/[\/:*?"<>|]+/g,'-').slice(0,80);
 window.tplGen=async()=>{
  const t=TS.cur;if(!t)return;
- const D=DD(),e=(D.emp||[]).find(x=>x.id===TS.emp);
- if(!e){alert('اختار موظف');return}
- const mo=TS.mo||((PYM0()||String(TODAYV()).slice(0,7)));
+ const D=DD(),all=D.emp||[];
+ const mo=TS.mo||(PYM0()||String(TODAYV()).slice(0,7));
  TS.busy='جارٍ إنشاء المستند...';TS.out=null;vGen();
  try{
   if(t.k==='docx'){
+   const e=all.find(x=>x.id===TS.emp);if(!e)throw new Error('اختار موظف');
    if(typeof JSZip==='undefined'||typeof mammoth==='undefined')throw new Error('مكتبات Word مش محملة، اتأكد من الاتصال بالإنترنت');
-   const map=mapValues(t,e,mo),blob=await docxFill(t.data,map),buf=await blob.arrayBuffer();
+   const blob=await docxFill(t.data,mapValues(t,e,mo)),buf=await blob.arrayBuffer();
    const html=(await mammoth.convertToHtml({arrayBuffer:buf})).value;
-   const fn=safeName(t.n+' - '+e.name)+'.docx';
    TS.out={html:`<div class="box"><div class="top"><h3>المستند — ${E(e.name)}</h3><span class="noprint"><button class="btn s" onclick="tplDl()">⬇ تحميل Word</button><button class="btn s g" onclick="tplPrint()">🖨 طباعة / PDF</button></span></div>
     <div class="al" style="color:var(--warn)">الطباعة من هنا تقريبية. لو التنسيق مهم، حمّل ملف Word واطبع منه — هو نفس قالبك بالحرف.</div>
-    <div class="tpprev" style="line-height:1.8">${html}</div></div>`,blob,fn,print:html};
+    <div class="tpprev" style="line-height:1.8">${html}</div></div>`,blob,fn:safeName(t.n+' - '+e.name)+'.docx',print:html};
   }else if(t.k==='xlsx'){
+   const e=all.find(x=>x.id===TS.emp);if(!e)throw new Error('اختار موظف');
    if(typeof XLSX==='undefined')throw new Error('مكتبة Excel مش محمولة');
    const wb=XLSX.read(String(t.data).split(',')[1],{type:'base64'});
    xlsxFill(wb,mapValues(t,e,mo));
@@ -1276,13 +1407,27 @@ window.tplGen=async()=>{
     prev+=`<h4 style="margin:10px 0 4px">${E(n)}</h4><div class="tw"><table>${aoa.slice(0,40).map(r=>`<tr>${r.slice(0,14).map(c=>`<td>${E(typeof c==='number'?NUM(c):c)}</td>`).join('')}</tr>`).join('')}</table></div>`});
    TS.out={html:`<div class="box"><div class="top"><h3>المستند — ${E(e.name)}</h3><span class="noprint"><button class="btn s" onclick="tplDl()">⬇ تحميل Excel</button><button class="btn s g" onclick="tplPrint()">🖨 طباعة / PDF</button></span></div>${prev}</div>`,blob,fn:safeName(t.n+' - '+e.name)+'.xlsx',print:prev};
   }else{
-   const vals=values(e,mo,t.nm===1),pages=[];
-   for(let i=0;i<(t.pages||[]).length;i++){
-    const pos=(t.pos||[]).filter(p=>(p.pg==null?0:p.pg)===i);
-    const c=await compose(t.pages[i],pos,vals);pages.push(c);
+   const multi=!!(t.tbl&&t.tbl.cols&&t.tbl.cols.length);
+   let sel=multi?(TS.sel||[]):[TS.emp];
+   if(!sel.length)throw new Error('اختار موظف واحد على الأقل');
+   const emps=sel.map(id=>all.find(x=>x.id===id)).filter(Boolean);
+   if(!emps.length)throw new Error('الموظفين المختارين مش موجودين');
+   const dt={d:TS.dd||'',m:TS.dm||'',y:TS.dy||''};
+   const base=pageValues(t,emps[0],mo,dt);
+   const rowsAll=emps.map(e=>values(e,mo,t.nm===1));
+   const per=multi?Math.max(1,+t.tbl.rows||12):0;
+   const batches=[];if(multi){for(let i=0;i<rowsAll.length;i+=per)batches.push(rowsAll.slice(i,i+per))}else batches.push([]);
+   const sheets=[],n=t.pages||[];
+   for(let p=0;p<n.length;p++){
+    if(multi&&(t.tbl.pg==null?0:t.tbl.pg)===p){batches.forEach(b=>sheets.push({p:p,rows:b}))}
+    else sheets.push({p:p,rows:[]});
    }
-   const html=pages.map((c,i)=>`<div style="margin:8px 0"><img src="${c.toDataURL('image/jpeg',0.9)}" style="width:100%;max-width:760px;border:1px solid var(--line)"></div>`).join('');
-   TS.out={html:`<div class="box"><div class="top"><h3>المستند — ${E(e.name)}</h3><span class="noprint"><button class="btn s" onclick="tplDlImg()">⬇ تنزيل صورة</button><button class="btn s g" onclick="tplPrint()">🖨 طباعة / PDF</button></span></div>${html}</div>`,pages,fn:safeName(t.n+' - '+e.name),print:''};
+   const pages=[];
+   for(const sh of sheets)pages.push(await compose(n[sh.p],t.pos,base,multi?t.tbl:null,sh.rows,sh.p));
+   const html=pages.map(c=>`<div style="margin:8px 0"><img src="${c.toDataURL('image/jpeg',0.9)}" style="width:100%;max-width:760px;border:1px solid var(--line)"></div>`).join('');
+   const over=multi&&rowsAll.length>per?`<div class="al" style="color:var(--warn)">الصفحة بتاخد ${per} صف — ${rowsAll.length} موظف طلعوا في ${batches.length} صفحة.</div>`:'';
+   const who=multi?`${emps.length} موظف`:emps[0].name;
+   TS.out={html:`<div class="box"><div class="top"><h3>المستند — ${E(who)}</h3><span class="noprint"><button class="btn s" onclick="tplDlImg()">⬇ تنزيل صور الصفحات</button><button class="btn s g" onclick="tplPrint()">🖨 طباعة / PDF</button></span></div>${over}${html}</div>`,pages,fn:safeName(t.n+' - '+who),print:'',or:t.or||'p'};
   }
   TS.busy='';vGen();
  }catch(x){TS.busy='';alert('تعذر إنشاء المستند: '+(x&&x.message||x));vGen()}
@@ -1305,6 +1450,8 @@ window.tplPrint=()=>{
   #tpPv .tp-bar b{color:#fff}
   #tpPv .tp-sheet{background:#fff;width:210mm;min-height:297mm;margin:0 auto 12px;box-shadow:0 6px 24px #0009;box-sizing:border-box;overflow:hidden}
   #tpPv .tp-sheet img{display:block;width:210mm;height:297mm}
+  #tpPv .tp-sheet.tp-l{width:297mm;min-height:210mm}
+  #tpPv .tp-sheet.tp-l img{width:297mm;height:210mm}
   #tpPv .tp-in{padding:12mm 14mm;font:14px Tahoma,Arial,sans-serif;line-height:1.85;color:#000}
   #tpPv .tp-in table{width:100%;border-collapse:collapse}#tpPv .tp-in td,#tpPv .tp-in th{border:1px solid #999;padding:3px 5px;font-size:11px}
   @media print{
@@ -1312,12 +1459,14 @@ window.tplPrint=()=>{
    html body>#tpPv{display:block!important;position:static!important;background:#fff!important;padding:0!important;overflow:visible!important}
    #tpPv .tp-bar{display:none!important}
    #tpPv .tp-sheet{box-shadow:none!important;margin:0!important;width:210mm!important;min-height:297mm;page:tpdoc}
+   #tpPv .tp-sheet.tp-l{width:297mm!important;height:210mm!important;page:tpdocl}
    @page tpdoc{size:A4 portrait;margin:0}
+   @page tpdocl{size:A4 landscape;margin:0}
   }`;
   document.head.appendChild(st);
  }
  const body=TS.out.print||'';
- const pagesHtml=(TS.out.pages||[]).map(c=>`<div class="tp-sheet"><img src="${c.toDataURL('image/jpeg',0.92)}"></div>`).join('');
+ const pagesHtml=(TS.out.pages||[]).map(c=>`<div class="tp-sheet${TS.out.or==='l'?' tp-l':''}"><img src="${c.toDataURL('image/jpeg',0.92)}"></div>`).join('');
  o.innerHTML=`<div class="tp-bar"><b>معاينة الطباعة — A4</b><span style="color:#9ca3af">${E(t.n||'')}</span><span style="flex:1"></span>
   <button class="btn" onclick="window.print()">🖨 طباعة / حفظ PDF</button><button class="btn g" onclick="tplPrintClose()">إغلاق</button></div>
   <div class="tp-wrap">${pagesHtml||`<div class="tp-sheet"><div class="tp-in">${body}</div></div>`}</div>`;
