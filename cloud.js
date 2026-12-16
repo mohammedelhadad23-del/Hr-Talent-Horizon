@@ -6,7 +6,7 @@ import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,co
 const KEYS=['emp','rec','att','lv','perf','trn','leg','ben','jobs','dept','shifts','pols','ins','dec','apay'];
 const SKEYS=['chair','cfg','dshift','pdef','rest','welcome','pyi','offerTpl','lvpol','ast','ann','hol','decLH'];
 const MODS=[['dash','لوحة التحكم'],['emp','شؤون العاملين'],['rec','التوظيف'],['att','الحضور والانصراف'],['payroll','المرتبات'],['lv','الإجازات'],['perf','تقييم الأداء'],['trn','التدريب'],['dept','الهيكل التنظيمي'],['ben','التأمينات والمزايا'],['leg','الشؤون القانونية']];
-const MODOF={dash:'dash',emp:'emp',efile:'emp',empadd:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv',memo:'leg'};
+const MODOF={dash:'dash',emp:'emp',efile:'emp',empadd:'emp',docs:'emp',edit:'emp',exit:'emp',xdocs:'emp',rec:'rec',att:'att',payroll:'payroll',pol:'payroll',lv:'lv',perf:'perf',trn:'trn',dept:'dept',ben:'ben',leg:'leg',rep:'emp',ast:'emp',ann:'emp',hol:'lv',memo:'leg',tpl:'payroll'};
 const ROLEN={admin:'مدير النظام',recruiter:'موظف توظيف',payroll:'موظف مرتبات',attendance:'موظف حضور وإجازات',personnel:'موظف شؤون عاملين',hr:'موارد بشرية (كل الأقسام)',accountant:'محاسب',manager:'مدير مباشر',viewer:'مشاهدة فقط',custom:'مخصص',employee:'موظف (تسجيل حضور ذاتي فقط)'};
 const all=v=>Object.fromEntries(MODS.map(m=>[m[0],v]));
 const PRE={hr:all('full'),viewer:all('view'),
@@ -429,3 +429,67 @@ window.hrDelAtt=async function(ids){
  }
  return n};
 window.hrForgetSnap=function(k,ids){(ids||[]).forEach(id=>{try{delete SNAP[k][id]}catch(e){}})};
+
+/* ===== نماذج المستندات (doctpl.js): التخزين في settings من غير أي تعديل في قواعد Firestore =====
+   settings/tpl_<id> = بيانات النموذج (الاسم/النوع/الخانات/المواضع/عدد الأجزاء)
+   settings/tpl_<id>_d<i> = محتوى القالب (data URL) والصور، مقسم أجزاء أقل من ٦٠٠ ألف حرف
+   لا يمس أي سجل موظف أو مرتب، ولا يشارك في push() بتاع المزامنة. */
+const TCH=450000;
+const tMeta=id=>doc(db,'settings','tpl_'+id);
+const tPart=(id,i)=>doc(db,'settings','tpl_'+id+'_d'+i);
+window.TPLIO={
+ async list(){
+  try{
+   const s=await getDocs(collection(db,'settings'));uR(s);
+   const items=[];
+   s.forEach(d=>{const id=d.id||'';if(id.indexOf('tpl_')!==0)return;if(/^tpl_.+_d\d+$/.test(id))return;
+    const v=d.data()||{};if(!v.tpl)return;
+    items.push({id:id.slice(4),n:v.n||'',k:v.k||'docx',nm:+v.nm||0,f:v.f||[],pos:v.pos||[],pg:v.pg||0,at:v.at||'',size:v.size||0})});
+   items.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+   return {ok:true,items};
+  }catch(e){return {ok:false,items:[],err:(e&&(e.code||e.message))||String(e)}}
+ },
+ async get(id){
+  try{
+   const one={metadata:{fromCache:false},size:1};
+   const m=await getDoc(tMeta(id));uR(one,true);
+   if(!m.exists())return {ok:false,err:'النموذج مش موجود على السحابة'};
+   const v=m.data()||{},ch=Math.max(0,+v.ch||0),parts=[];
+   for(let i=0;i<ch;i++){const p=await getDoc(tPart(id,i));uR(one,true);
+    if(!p.exists())return {ok:false,err:'محتوى النموذج لسه بيتزامن، جرّب بعد لحظات'};
+    parts.push(p.data().d||'')}
+   let data='',pages=[];
+   if(parts.length){try{const o=JSON.parse(parts.join(''));data=o.data||'';pages=o.pages||[]}catch(e){return {ok:false,err:'محتوى النموذج تالف'}}}
+   return {ok:true,tpl:{id:id,n:v.n||'',k:v.k||'docx',nm:+v.nm||0,f:v.f||[],pos:v.pos||[],pg:v.pg||0,data,pages}};
+  }catch(e){return {ok:false,err:(e&&(e.code||e.message))||String(e)}}
+ },
+ async put(t){
+  try{
+   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حفظ النماذج للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   const payload=JSON.stringify({data:t.data||'',pages:t.pages||[]});
+   const n=Math.max(1,Math.ceil(payload.length/TCH));
+   let old=0;
+   try{const m=await getDoc(tMeta(t.id));if(m.exists())old=Math.max(0,+m.data().ch||0)}catch(e){}
+   for(let i=0;i<n;i+=400){const b=writeBatch(db);
+    for(let j=i;j<Math.min(n,i+400);j++)b.set(tPart(t.id,j),{d:payload.slice(j*TCH,(j+1)*TCH)});
+    await b.commit();uW(Math.min(n,i+400)-i)}
+   const b2=writeBatch(db);
+   b2.set(tMeta(t.id),{tpl:1,n:t.n,k:t.k,nm:+t.nm||0,f:t.f||[],pos:t.pos||[],pg:t.pg||0,ch:n,size:payload.length,at:new Date().toISOString(),by:(ME&&ME.uid)||''});
+   for(let i=n;i<old;i++)b2.delete(tPart(t.id,i));
+   await b2.commit();uW(1);
+   return {ok:true,id:t.id,chunks:n};
+  }catch(e){return {ok:false,err:(e&&(e.code||e.message))||String(e)}}
+ },
+ async del(id){
+  try{
+   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حذف النماذج للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   let ch=0;
+   try{const m=await getDoc(tMeta(id));if(m.exists())ch=Math.max(0,+m.data().ch||0)}catch(e){}
+   const b=writeBatch(db);
+   for(let i=0;i<ch;i++)b.delete(tPart(id,i));
+   b.delete(tMeta(id));
+   await b.commit();uD(1+ch);
+   return {ok:true};
+  }catch(e){return {ok:false,err:(e&&(e.code||e.message))||String(e)}}
+ }
+};
