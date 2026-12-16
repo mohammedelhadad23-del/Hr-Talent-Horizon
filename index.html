@@ -880,10 +880,10 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="extras.js?v=2.25.0"></script><script src="analytics.js?v=2.25.0"></script><script src="checkin.js?v=2.25.0"></script><script src="device.js?v=2.25.0"></script><script src="zkdev.js?v=2.25.0"></script><script src="memo.js?v=2.25.0"></script>
-<script type="module" src="cloud.js?v=2.25.0"></script>
+<script src="extras.js?v=2.25.1"></script><script src="analytics.js?v=2.25.1"></script><script src="checkin.js?v=2.25.1"></script><script src="device.js?v=2.25.1"></script><script src="zkdev.js?v=2.25.1"></script><script src="memo.js?v=2.25.1"></script>
+<script type="module" src="cloud.js?v=2.25.1"></script>
 <script>
-/* v2.25.0 — قسم النماذج (doctpl.js مدمج) */
+/* v2.25.1 — قسم النماذج (doctpl.js مدمج) */
 /* HR Talent Horizon v2.24.0 — قسم النماذج (doctpl.js)
    - ترفع قالبك مرة واحدة (Word أو Excel فيه علامات {{الاسم}}، أو PDF/صورة وتحدد الخانات بالماوس).
    - تختار الموظف (والشهر لو المستند فيه قيم مرتب) والبرنامج يملا بياناته من ملف الموظف والمرتبات.
@@ -1043,8 +1043,12 @@ async function imagePage(file){const u=await readURL(file),im=await imgFromSrc(u
 function drawAt(x,W,H,p,v,or){
  if(v==null||String(v)==='')return;
  const mm=(or==='l')?297:210;
- const fs=Math.max(6,(+p.fs||11)*25.4/72/mm*W);
- x.font='600 '+fs+'px Tahoma,Arial,sans-serif';x.fillStyle='#000';
+ let fs=Math.max(6,(+p.fs||11)*25.4/72/mm*W);
+ const setF=()=>{x.font='600 '+fs+'px Tahoma,Arial,sans-serif'};
+ setF();
+ if(+p.w>0){const maxpx=(+p.w)/100*W;let guard=0;
+  while(x.measureText(String(v)).width>maxpx&&fs>6&&guard<40){fs=Math.max(6,fs*0.92);setF();guard++}}
+ x.fillStyle='#000';
  x.textAlign=p.al==='right'?'right':p.al==='center'?'center':'left';x.textBaseline='alphabetic';
  x.fillText(String(v),(+p.x||0)/100*W,(+p.y||0)/100*H);
 }
@@ -1084,11 +1088,11 @@ const PRESET_S2={
   {s:'c_cr',pg:1,x:71.5,y:39.4,fs:9,al:'right'},
   {s:'c_cru',pg:1,x:29.5,y:39.4,fs:9,al:'right'}
  ],
- tbl:{pg:1,or:'l',y1:56.6,dy:3.55,dy0:4.2,rows:11,fs:9,cols:[
-  {s:'insno',x:86.8,al:'center',fs:9},{s:'name',x:69.3,al:'center',fs:8.5},
-  {s:'nid',x:49.6,al:'center',fs:8},{s:'sday',x:36.1,al:'center',fs:8},
-  {s:'smon',x:31.6,al:'center',fs:8},{s:'syr',x:26.2,al:'center',fs:8},
-  {s:'ins',x:18.3,al:'center',fs:8},{s:'gross',x:8.8,al:'center',fs:8}]},
+ tbl:{pg:1,or:'l',y1:60.9,dy:3.558,rows:10,fs:9,cols:[
+  {s:'insno',x:86.8,al:'center',fs:9,w:17},{s:'name',x:69.3,al:'center',fs:8.5,w:15},
+  {s:'nid',x:49.6,al:'center',fs:8,w:21},{s:'sday',x:36.1,al:'center',fs:8,w:4},
+  {s:'smon',x:31.6,al:'center',fs:8,w:4},{s:'syr',x:26.2,al:'center',fs:8,w:5},
+  {s:'ins',x:18.3,al:'center',fs:8,w:9},{s:'gross',x:8.8,al:'center',fs:8,w:8}]},
  cst:{c_name:'',c_office:'',c_regno:'',c_sector:'',c_tax:'',c_cr:'',c_cru:'',c_phone:'',a_name:'',a_role:'',a_ins:'',a_nid:''}
 };
 /* ===== الحالة والواجهة ===== */
@@ -1198,7 +1202,7 @@ function vPlace(){
  <label>شكل الأرقام<select onchange="tplNum(this.value)"><option value="0" ${d.nm?'':'selected'}>9,020</option><option value="1" ${d.nm?'selected':''}>٩٬٠٢٠</option></select></label>
  <label>اتجاه الورقة<select onchange="tplOr(this.value)"><option value="p" ${d.or==='l'?'':'selected'}>طولي A4</option><option value="l" ${d.or==='l'?'selected':''}>عرضي A4</option></select></label>
  ${pg.length>1?`<label>الصفحة<select onchange="tplPg(+this.value)">${pg.map((_,i)=>`<option value="${i}" ${i===TS.pg?'selected':''}>${i+1}</option>`).join('')}</select></label>`:''}</div>`;
- if(pg.length===2)h+=`<div class="box noprint"><h3>نموذج جاهز</h3><p class="mut">لو الصفحتين دول هما «إقرار + نموذج رقم ٢» بتاع التأمينات، اضغط الزرار ده وتلاقي الخانات كلها متحددة مكانها.</p><button class="btn" onclick="tplPreset()">تطبيق إعداد س2 الجاهز</button></div>`;
+ if(false&&pg.length===2)h+=`<div class="box noprint"><h3>نموذج جاهز</h3><p class="mut">لو الصفحتين دول هما «إقرار + نموذج رقم ٢» بتاع التأمينات، اضغط الزرار ده وتلاقي الخانات كلها متحددة مكانها.</p><button class="btn" onclick="tplPreset()">تطبيق إعداد س2 الجاهز</button></div>`;
  h+=`<div class="box"><div class="top"><h3>بيانات المنشأة (تتكتب مرة واحدة)</h3></div><p class="mut">القيم دي بتتخزن مع النموذج، مش من ملف الموظف.</p>
  <div style="display:flex;gap:10px;flex-wrap:wrap">${CFIELDS.map(f=>`<label style="min-width:180px">${f[1]}<input value="${E((d.cst||{})[f[0]]||'')}" oninput="tplCst('${f[0]}',this.value)"></label>`).join('')}</div></div>`;
  h+=`<div class="box"><div class="top"><h3>جدول المؤمن عليهم</h3>${tbl?`<button class="btn s r noprint" onclick="tplTblDel()">حذف الجدول</button>`:''}</div>`;
@@ -1227,9 +1231,10 @@ function vPlace(){
   ${(d.pos||[]).map((q,i)=>{if((q.pg==null?0:q.pg)!==TS.pg)return '';return `<div class="tpm" data-i="${i}" style="position:absolute;left:${q.x}%;top:${q.y}%;transform:translate(0,-100%);background:#e0e7ffdd;border:1px solid #4338ca;color:#1e1b4b;font-size:11px;padding:1px 4px;border-radius:4px;white-space:nowrap;cursor:move;user-select:none">${E(FLABEL[q.s]||q.s)}</div>`}).join('')}
   ${tbl&&(tbl.pg==null?0:tbl.pg)===TS.pg?(tbl.cols||[]).map((c,i)=>`<div class="tpc" data-c="${i}" style="position:absolute;left:${c.x}%;top:${tbl.y1||0}%;transform:translate(-50%,-100%);background:#dcfce7dd;border:1px solid #15803d;color:#14532d;font-size:10px;padding:0 3px;border-radius:3px;white-space:nowrap;cursor:move;user-select:none">${E(FLABEL[c.s]||c.s)}</div>`).join('')+Array.from({length:Math.min(40,(tbl.rows||0))},(_,r)=>r?`<div style="position:absolute;left:0;right:0;top:${(tbl.y1||0)+r*(tbl.dy||0)}%;border-top:1px dashed #22c55e55;pointer-events:none"></div>`:'').join(''):''}
  </div>
- <div class="tw" style="margin-top:12px"><table><tr><th>البيان</th><th>الصفحة</th><th>الموضع</th><th>حجم الخط</th><th>المحاذاة</th><th></th></tr>
+ <div class="tw" style="margin-top:12px"><table><tr><th>البيان</th><th>الصفحة</th><th>الموضع</th><th>حجم الخط</th><th>أقصى عرض %</th><th>المحاذاة</th><th></th></tr>
  ${(d.pos||[]).map((q,i)=>`<tr><td>${E(FLABEL[q.s]||q.s)}</td><td>${(q.pg==null?0:q.pg)+1}</td><td>${(+q.x).toFixed(1)}% , ${(+q.y).toFixed(1)}%</td>
   <td><input type="number" value="${q.fs}" min="6" max="40" style="min-width:60px" oninput="tplPosSet(${i},'fs',+this.value)"></td>
+  <td><input type="number" value="${q.w||0}" min="0" max="100" step="0.5" style="min-width:65px" oninput="tplPosSet(${i},'w',+this.value)" title="أقصى عرض % — لو القيمة أطول بيتصغّر الخط"></td>
   <td><select onchange="tplPosSet(${i},'al',this.value)">${['left','right','center'].map(a=>`<option value="${a}" ${q.al===a?'selected':''}>${a==='left'?'شمال':a==='right'?'يمين':'وسط'}</option>`).join('')}</select></td>
   <td><button class="btn s r" onclick="tplPosDel(${i})">حذف</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">مفيش خانات مفردة.</td></tr>'}
  </table></div></div><div class="noprint"><button class="btn" onclick="tplSave()">حفظ النموذج</button></div>`;
@@ -1255,7 +1260,7 @@ function bindPlace(){
    TS.add=null;vPlace();return;
   }
   d.pos=d.pos||[];
-  d.pos.push({s:a.f,x:p.x,y:p.y,fs:a.fs,al:a.al,pg:TS.pg});
+  d.pos.push({s:a.f,x:p.x,y:p.y,fs:a.fs,al:a.al,pg:TS.pg,w:a.w||0});
   TS.msg='اتضافت خانة '+FLABEL[a.f]+'.';
   vPlace();
  };
@@ -1271,7 +1276,7 @@ function bindPlace(){
 }
 window.tplAddMode=()=>{
  const s=document.getElementById('tpa'),f=document.getElementById('tpf'),a=document.getElementById('tpal');
- TS.add={kind:'pos',f:(s&&s.value)||'name',fs:+((f&&f.value)||11),al:(a&&a.value)||'left'};
+ TS.add={kind:'pos',f:(s&&s.value)||'name',fs:+((f&&f.value)||11),al:(a&&a.value)||'left',w:12};
  TS.msg='اضغط على الصفحة في المكان اللي خانة «'+(FLABEL[TS.add.f]||'')+'» تتكتب فيه.';
  vPlace();
 };
@@ -1465,6 +1470,9 @@ window.tplPrint=()=>{
   }`;
   document.head.appendChild(st);
  }
+ let pgSt=document.getElementById('tpPage');
+ if(!pgSt){pgSt=document.createElement('style');pgSt.id='tpPage';document.head.appendChild(pgSt)}
+ pgSt.textContent='@media print{@page{size:A4 '+(TS.out.or==='l'?'landscape':'portrait')+';margin:0}}';
  const body=TS.out.print||'';
  const pagesHtml=(TS.out.pages||[]).map(c=>`<div class="tp-sheet${TS.out.or==='l'?' tp-l':''}"><img src="${c.toDataURL('image/jpeg',0.92)}"></div>`).join('');
  o.innerHTML=`<div class="tp-bar"><b>معاينة الطباعة — A4</b><span style="color:#9ca3af">${E(t.n||'')}</span><span style="flex:1"></span>
