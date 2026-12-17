@@ -417,6 +417,33 @@ async function showSelf(msg){
  $('#ci').onclick=go('in');$('#co').onclick=go('out')}
 /* ---------- حذف سجلات الحضور من السحابة: كل دفعة بنستنى تأكيدها، والرفض بيرجع بسبب واضح ---------- */
 window.hrCanDeleteAtt=()=>{try{return !!ME&&level('att')==='full'}catch(e){return false}};
+/* ===== شركات المستندات (عقد العمل): hr_co — مقصورة على موديول payroll في القواعد =====
+   كل شركة سجل مستقل: الاسم، صاحب العمل/المدير المسؤول، السجل التجاري، العنوان.
+   بتتختار وقت إنشاء العقد، ومش بتتكتب في settings. */
+window.COIO={
+ async list(){
+  try{const s=await getDocs(collection(db,'hr_co'));uR(s);
+   const items=[];
+   s.forEach(d=>{const v=d.data()||{};items.push({id:d.id,n:v.n||'',own:v.own||'',cr:v.cr||'',addr:v.addr||'',at:v.at||''})});
+   items.sort((a,b)=>String(a.n).localeCompare(String(b.n),'ar'));
+   return {ok:true,items};
+  }catch(e){return {ok:false,items:[],err:TPLE(e)}}
+ },
+ async put(c){
+  try{
+   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حفظ الشركات للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   if(!c||!c.id)return {ok:false,err:'الشركة من غير معرّف'};
+   await setDoc(doc(db,'hr_co',c.id),{n:c.n||'',own:c.own||'',cr:c.cr||'',addr:c.addr||'',at:c.at||new Date().toISOString(),by:(ME&&ME.uid)||''});
+   uW(1);return {ok:true,id:c.id};
+  }catch(e){return {ok:false,err:TPLE(e)}}
+ },
+ async del(id){
+  try{
+   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حذف الشركات للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   await deleteDoc(doc(db,'hr_co',id));uD(1);return {ok:true};
+  }catch(e){return {ok:false,err:TPLE(e)}}
+ }
+};
 window.hrAttCount=async function(){try{const c=await getCountFromServer(collection(db,'hr_att'));return c.data().count}catch(e){return -1}};
 window.hrDelAtt=async function(ids){
  if(!ME)throw new Error('not-signed-in');
@@ -430,37 +457,63 @@ window.hrDelAtt=async function(ids){
  return n};
 window.hrForgetSnap=function(k,ids){(ids||[]).forEach(id=>{try{delete SNAP[k][id]}catch(e){}})};
 
-/* ===== نماذج المستندات (doctpl.js): التخزين في settings من غير أي تعديل في قواعد Firestore =====
-   settings/tpl_<id> = بيانات النموذج (الاسم/النوع/الخانات/المواضع/عدد الأجزاء)
-   settings/tpl_<id>_d<i> = محتوى القالب (data URL) والصور، مقسم أجزاء أقل من ٦٠٠ ألف حرف
+/* ===== نماذج المستندات (doctpl.js): التخزين في مجموعة خاصة بالمرتبات =====
+   hr_tpl/<id>       = بيانات النموذج (الاسم/النوع/الخانات/المواضع/عدد الأجزاء)
+   hr_tpl/<id>/d/<i> = محتوى القالب (data URL) والصور، مقسم أجزاء أقل من ٦٠٠ ألف حرف
+   القراءة والكتابة محكومة بموديول payroll في قواعد Firestore، مش بصلاحية الإعدادات العامة.
    لا يمس أي سجل موظف أو مرتب، ولا يشارك في push() بتاع المزامنة. */
 const TCH=450000;
-const tMeta=id=>doc(db,'settings','tpl_'+id);
-const tPart=(id,i)=>doc(db,'settings','tpl_'+id+'_d'+i);
+const tMeta=id=>doc(db,'hr_tpl',id);
+const tPart=(id,i)=>doc(db,'hr_tpl',id,'d',String(i));
+// رسالة واضحة لو قواعد Firestore لسه مش منشورة
+// يمسح النسخة القديمة من settings (لو موجودة). بيرجع false لو مش قادر (صلاحية)، من غير ما يرمي
+async function tplLegacyClean(id){
+ try{const lm=await getDoc(doc(db,'settings','tpl_'+id));
+  if(!lm.exists())return true;
+  const lch=Math.max(0,+(lm.data()||{}).ch||0),lb=writeBatch(db);
+  for(let i=0;i<lch;i++)lb.delete(doc(db,'settings','tpl_'+id+'_d'+i));
+  lb.delete(doc(db,'settings','tpl_'+id));await lb.commit();uD(1+lch);
+  return true;
+ }catch(e){return false}}
+function TPLE(e){
+ const c=(e&&e.code)||'';
+ if(c==='permission-denied')return 'التخزين الجديد للنماذج (hr_tpl) لسه محتاج تحديث قواعد Firestore — مش منشور لحد الآن';
+ return (e&&(e.code||e.message))||String(e)}
 window.TPLIO={
  async list(){
   try{
-   const s=await getDocs(collection(db,'settings'));uR(s);
+   const s=await getDocs(collection(db,'hr_tpl'));uR(s);
    const items=[];
-   s.forEach(d=>{const id=d.id||'';if(id.indexOf('tpl_')!==0)return;if(/^tpl_.+_d\d+$/.test(id))return;
-    const v=d.data()||{};if(!v.tpl)return;
-    items.push({id:id.slice(4),n:v.n||'',k:v.k||'docx',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,pg:v.pg||0,at:v.at||'',size:v.size||0})});
+   s.forEach(d=>{const v=d.data()||{};if(!v.tpl)return;
+    items.push({id:d.id,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,fx:v.fx||{},pg:v.pg||0,at:v.at||'',size:v.size||0})});
+   // نماذج قديمة اتحفظت في settings قبل نقل التخزين — تتقرا للعرض/الفتح بس، والحفظ بيروح للمجموعة الجديدة
+   try{const o=await getDocs(collection(db,'settings'));uR(o);
+    o.forEach(d=>{const id=d.id||'';if(id.indexOf('tpl_')!==0)return;if(/^tpl_.+_d\d+$/.test(id))return;
+     const k=id.slice(4);if(items.some(x=>x.id===k))return;
+     const v=d.data()||{};if(!v.tpl)return;
+     items.push({id:k,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,fx:v.fx||{},pg:v.pg||0,at:v.at||'',size:v.size||0,legacy:1})});
+   }catch(e){}
    items.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
    return {ok:true,items};
-  }catch(e){return {ok:false,items:[],err:(e&&(e.code||e.message))||String(e)}}
+  }catch(e){return {ok:false,items:[],err:TPLE(e)}}
  },
  async get(id){
   try{
    const one={metadata:{fromCache:false},size:1};
-   const m=await getDoc(tMeta(id));uR(one,true);
+   let m=await getDoc(tMeta(id));uR(one,true);
+   let leg=null;
+   if(!m.exists()){ // نموذج قديم في settings
+    try{const lm=await getDoc(doc(db,'settings','tpl_'+id));uR(one,true);
+     if(lm.exists()){m=lm;leg=i=>doc(db,'settings','tpl_'+id+'_d'+i)}}catch(e){}
+   }
    if(!m.exists())return {ok:false,err:'النموذج مش موجود على السحابة'};
    const v=m.data()||{},ch=Math.max(0,+v.ch||0),parts=[];
-   for(let i=0;i<ch;i++){const p=await getDoc(tPart(id,i));uR(one,true);
+   for(let i=0;i<ch;i++){const p=await getDoc(leg?leg(i):tPart(id,i));uR(one,true);
     if(!p.exists())return {ok:false,err:'محتوى النموذج لسه بيتزامن، جرّب بعد لحظات'};
     parts.push(p.data().d||'')}
    let data='',pages=[];
    if(parts.length){try{const o=JSON.parse(parts.join(''));data=o.data||'';pages=o.pages||[]}catch(e){return {ok:false,err:'محتوى النموذج تالف'}}}
-   return {ok:true,tpl:{id:id,n:v.n||'',k:v.k||'docx',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,cst:v.cst||{},pg:v.pg||0,data,pages}};
+   return {ok:true,tpl:{id:id,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,cst:v.cst||{},fx:v.fx||{},pg:v.pg||0,data,pages}};
   }catch(e){return {ok:false,err:(e&&(e.code||e.message))||String(e)}}
  },
  async put(t){
@@ -474,11 +527,12 @@ window.TPLIO={
     for(let j=i;j<Math.min(n,i+400);j++)b.set(tPart(t.id,j),{d:payload.slice(j*TCH,(j+1)*TCH)});
     await b.commit();uW(Math.min(n,i+400)-i)}
    const b2=writeBatch(db);
-   b2.set(tMeta(t.id),{tpl:1,n:t.n,k:t.k,nm:+t.nm||0,or:t.or||'p',f:t.f||[],pos:t.pos||[],tbl:t.tbl||null,cst:t.cst||{},pg:t.pg||0,ch:n,size:payload.length,at:new Date().toISOString(),by:(ME&&ME.uid)||''});
+   b2.set(tMeta(t.id),{tpl:1,n:t.n,k:t.k,dt:t.dt||'other',nm:+t.nm||0,or:t.or||'p',f:t.f||[],pos:t.pos||[],tbl:t.tbl||null,cst:t.cst||{},fx:t.fx||{},pg:t.pg||0,ch:n,size:payload.length,at:new Date().toISOString(),by:(ME&&ME.uid)||''});
    for(let i=n;i<old;i++)b2.delete(tPart(t.id,i));
    await b2.commit();uW(1);
+   await tplLegacyClean(t.id); // لو كان متخزن قديم في settings، النسخة المكشوفة تتشال بعد الحفظ
    return {ok:true,id:t.id,chunks:n};
-  }catch(e){return {ok:false,err:(e&&(e.code||e.message))||String(e)}}
+  }catch(e){return {ok:false,err:TPLE(e)}}
  },
  async del(id){
   try{
@@ -489,6 +543,8 @@ window.TPLIO={
    for(let i=0;i<ch;i++)b.delete(tPart(id,i));
    b.delete(tMeta(id));
    await b.commit();uD(1+ch);
+   const lw=await tplLegacyClean(id);
+   if(!lw)return {ok:true,warn:'اتمسح من التخزين الجديد، لكن النسخة القديمة في settings لسه موجودة'}
    return {ok:true};
   }catch(e){return {ok:false,err:(e&&(e.code||e.message))||String(e)}}
  }
