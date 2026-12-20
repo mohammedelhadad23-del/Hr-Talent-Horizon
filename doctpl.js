@@ -25,7 +25,7 @@ const birthOf=nid=>{const s=String(nid||'').replace(/\D/g,'');if(s.length!==14)r
 
 /* ===== حقول الموظف المتاحة للقوالب ===== */
 const FIELDS=[
- ['name','الاسم'],['nid','الرقم القومي'],['insno','الرقم التأميني'],['code','الرقم الوظيفي'],['fp','رقم البصمة'],
+ ['name','الاسم'],['nid','الرقم القومي'],['nat','الجنسية'],['nidIssue','تاريخ إصدار البطاقة'],['insno','الرقم التأميني'],['code','الرقم الوظيفي'],['fp','رقم البصمة'],
  ['title','الوظيفة'],['dept','القسم'],['mgr','المدير المباشر'],['type','نوع العقد'],
  ['start','تاريخ المباشرة'],['end','نهاية العقد'],['birth','تاريخ الميلاد'],['phone','رقم التليفون'],['addr','العنوان'],
  ['basic','الأساسي'],['ins','الأجر التأميني'],['allow','البدلات'],['incent','الحافز'],['trans','بدل الانتقال'],
@@ -86,6 +86,8 @@ addAlias('co_cr',['السجل التجاري','رقم السجل التجاري'
 addAlias('co_addr',['عنوان الشركة','عنوان المنشأة','address']);
 addAlias('today',['تاريخ اليوم','التاريخ','today','date']);
 addAlias('oday',['اليوم','اسم اليوم','يوم الاسبوع','weekday']);
+addAlias('nat',['الجنسية','جنسية','nationality']);
+addAlias('nidIssue',['تاريخ البطاقة','تاريخ إصدار البطاقة','تاريخ اصدار البطاقة','اصدار البطاقة']);
 addAlias('net',['الاجر الصافي','الأجر الصافي','اجر صافي']);
 addAlias('mo',['الشهر','شهر المرتب','mo']);
 addAlias('moAr',['الشهر بالعربي','اسم الشهر','moar']);
@@ -94,7 +96,7 @@ function autoSrc(ph){const n=NORM(ph);if(ALIAS[n])return ALIAS[n];const hit=FIEL
 /* ===== قيم المستند ===== */
 function values(e,mo,ar){
  const D=DD(),o={},N=n=>NUM(n,ar);
- o.name=e.name||'';o.nid=e.nid||'';o.insno=e.insno||'';o.code=e.code||'';o.fp=e.fp||'';
+ o.name=e.name||'';o.nid=e.nid||'';o.nat=e.nat||'';o.nidIssue=DT(e.nidIssue);o.insno=e.insno||'';o.code=e.code||'';o.fp=e.fp||'';
  o.title=e.title||'';o.dept=e.dept||'';o.mgr=e.mgr||'';o.type=e.type||'';
  o.start=DT(e.start);
  const sd=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(e.start||''));o.sday=sd?sd[3]:'';o.smon=sd?sd[2]:'';o.syr=sd?sd[1].slice(2):'';o.end=DT(e.end);o.birth=DT(e.birth||birthOf(e.nid));o.phone=e.phone||'';o.addr=e.addr||'';
@@ -104,7 +106,7 @@ function values(e,mo,ar){
  o.gross=N(p.gross!=null?p.gross:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
  o.ot=N(p.ot);o.share=N(p.share);o.tax=N(p.tax);o.udv=N(p.udv);o.ndv=N(p.ndv);
  o.pen=N(p.pen);o.ded=N(p.ded);o.net=N(p.net!=null?p.net:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
- o.co=(D.decLH&&D.decLH.company)||'';const _td=LTODAY();o.today=DT(_td);o.oday=WDAY(_td);o.mo=mo||'';o.moAr=MOAR(mo);
+ o.co=(D.decLH&&D.decLH.company)||'';const _td=(TS.docDate||LTODAY());o.today=DT(_td);o.oday=WDAY(_td);o.mo=mo||'';o.moAr=MOAR(mo);
  return o;
 }
 /* خريطة العلامات -> نص نهائي */
@@ -518,13 +520,35 @@ function vGen(){
    <label>الموظف<select id="tpe" onchange="tplEmp(this.value)">${emps.map(e=>`<option value="${e.id}" ${TS.emp===e.id?'selected':''}>${E(e.name)}${e.code?' — '+E(e.code):''}</option>`).join('')||'<option value="">مفيش موظفين</option>'}</select></label>`;
  }
  if(!isPage)h+=`<label>شهر المرتب<input type="month" id="tpm" value="${E(TS.mo)}" onchange="tplMo(this.value)"></label>`;
- if(usesCo){
-  const cos=TS.cos||[];
-  if(TS.cos===null)coLoad().then(()=>{if(CURV()==='tpl')RENDER()});
-  if(!TS.coSel&&cos.length)TS.coSel=cos[0].id;
-  h+=`<label>الشركة<select id="tpco" onchange="tplCo(this.value)">${cos.map(c=>`<option value="${c.id}" ${TS.coSel===c.id?'selected':''}>${E(c.n)}</option>`).join('')||'<option value="">مفيش شركات محفوظة — ضيفها من «الشركات»</option>'}</select></label>`;
- }
  h+=`</div>`;
+ /* بيانات الشركة والتاريخ على شاشة العقد نفسها — نفس سجلات «الشركات» (hr_co) */
+ if(!isPage){
+  const showCo=usesCo||t.dt==='contract';
+  let coPart='';
+  if(showCo){
+   const cos=TS.cos||[];
+   if(TS.cos===null)coLoad().then(()=>{if(CURV()==='tpl')RENDER()});
+   if(!TS.coSel&&cos.length)TS.coSel=cos[0].id;
+   if(!TS.coDraft||TS.coDraftFor!==TS.coSel){const c=cos.find(x=>x.id===TS.coSel)||{};TS.coDraft={n:c.n||'',own:c.own||'',cr:c.cr||'',addr:c.addr||''};TS.coDraftFor=TS.coSel}
+   const cd=TS.coDraft||{};
+   coPart=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
+    <label>الشركة<select id="tpco" onchange="tplCo(this.value)">${cos.map(c=>`<option value="${c.id}" ${TS.coSel===c.id?'selected':''}>${E(c.n)}</option>`).join('')||'<option value="">مفيش شركات محفوظة</option>'}</select></label>
+    <label>اسم الشركة<input id="cofn" value="${E(cd.n||'')}" oninput="tplCoF('n',this.value)"></label>
+    <label>صاحب العمل / المدير المسؤول<input id="cofo" value="${E(cd.own||'')}" oninput="tplCoF('own',this.value)"></label>
+    <label>السجل التجاري<input id="cofc" value="${E(cd.cr||'')}" oninput="tplCoF('cr',this.value)"></label>
+    <label>عنوان الشركة<input id="cofa" value="${E(cd.addr||'')}" oninput="tplCoF('addr',this.value)"></label>
+    <button class="btn s" onclick="tplCoSaveInline(0)">حفظ التعديلات</button>
+    <button class="btn s g" onclick="tplCoSaveInline(1)">➕ إضافة كشركة جديدة</button>
+   </div>`;
+  }
+  h+=`<div class="box noprint" style="margin-top:12px"><div class="top"><h3>بيانات الشركة والتاريخ</h3><span class="mut">${showCo?'بتتحفظ في «الشركات» وتتختار تلقائيًا':'بتتحط مكان العلامات في المستند'}</span></div>
+  ${coPart}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+   <label>تاريخ العقد<input type="date" id="tpd" value="${E(TS.docDate||LTODAY())}" onchange="tplDate(this.value)"></label>
+   <span class="mut">${E(WDAY(TS.docDate||LTODAY()))} — مكان {{التاريخ}} و{{اليوم}}</span>
+  </div>
+  ${TS.msg?`<p class="mut" style="color:var(--acc2)">${E(TS.msg)}</p>`:''}</div>`;
+ }
  if(isPage){
   h+=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px">
    <label>يوم التحرير<input type="number" min="1" max="31" value="${E(TS.dd)}" style="min-width:70px" onchange="tplDt('dd',this.value)"></label>
@@ -539,7 +563,21 @@ function vGen(){
  $('#main').innerHTML=h;
 }
 const coObj=()=>(TS.cos||[]).find(c=>c.id===TS.coSel)||null;
-window.tplCo=v=>{TS.coSel=v;TS.out=null;vGen()};
+window.tplCo=v=>{TS.coSel=v;TS.coDraft=null;TS.coDraftFor=null;TS.out=null;vGen()};
+window.tplCoF=(k,v)=>{TS.coDraft=TS.coDraft||{};TS.coDraft[k]=v};
+window.tplDate=v=>{TS.docDate=v||LTODAY();TS.out=null;vGen()};
+/* حفظ الشركة من شاشة العقد — نفس سجل «الشركات» بالظبط، مفيش سجل تاني */
+window.tplCoSaveInline=async nw=>{
+ const d=TS.coDraft||{},n=String(d.n||'').trim();
+ if(!n){alert('اكتب اسم الشركة');return}
+ const cur=(TS.cos||[]).find(c=>c.id===TS.coSel);
+ const rec={id:(!nw&&cur)?cur.id:('co'+Date.now().toString(36)+Math.random().toString(36).slice(2,4)),n:n,own:d.own||'',cr:d.cr||'',addr:d.addr||'',at:new Date().toISOString()};
+ try{const r=await window.COIO.put(rec);if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحفظ');
+  TS.coSel=rec.id;TS.out=null;await coLoad();
+  const sc=(TS.cos||[]).find(x=>x.id===TS.coSel)||{};TS.coDraft={n:sc.n||'',own:sc.own||'',cr:sc.cr||'',addr:sc.addr||''};TS.coDraftFor=TS.coSel;
+  TS.msg=nw?'اتضافت شركة جديدة.':'اتحفظت بيانات الشركة.';vGen();
+ }catch(e){alert('تعذر حفظ الشركة: '+(e&&(e.code||e.message)||e))}
+};
 window.tplGoCo=()=>{TS.view='co';TS.coDraft=null;if(TS.cos===null)coLoad().then(()=>{if(CURV()==='tpl')RENDER()});RENDER()};
 window.tplCoEdit=id=>{TS.coDraft=id?Object.assign({},(TS.cos||[]).find(c=>c.id===id)||{}):null;vCo()};
 window.tplCoSave=async()=>{

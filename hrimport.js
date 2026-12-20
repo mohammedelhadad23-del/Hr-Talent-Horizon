@@ -202,7 +202,7 @@ window.impApply=function(){
   if(S.clean){const keep=new Set(R.depts.map(d=>nz(d.name)));D.dept=D.dept.filter(d=>keep.has(nz(d.name)))}
   /* 2) الموظفين — بيصلّح الموجود بدل ما يكرره */
   const idx=idxOf(D.emp||[]);
-  const F=['code','fp','name','nid','insno','dept','title','mgr','birth','start','basic','allow','incent','med','fam','trans','ins','phone','addr','pstat','lvl','lvlName','xf'];
+  const F=['code','fp','name','nid','nat','nidIssue','insno','dept','title','mgr','birth','start','basic','allow','incent','med','fam','trans','ins','phone','addr','pstat','lvl','lvlName','xf'];
   let add=0,upd=0,fix=0;
   R.emps.forEach(im=>{
    const ex=matchExisting(idx,im);
