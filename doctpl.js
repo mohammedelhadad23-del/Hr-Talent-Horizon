@@ -18,6 +18,18 @@ const WDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء'
 const WDAY=d=>{const s=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));if(!s)return '';const x=new Date(+s[1],+s[2]-1,+s[3]);return WDAYS[x.getDay()]||''};
 /* معامل أجر الاشتراك: إعداد لكل نموذج، والافتراضي 1.30 */
 const DIV=()=>{const d=+((TS.cur||{}).div);return d>1?d:1.3};
+/* القيم اللي بتيجي من حساب المرتب — مش من ملف الموظف */
+const PAYSRC=['gross','ot','share','tax','udv','ndv','pen','ded','net','subWage','subAllow'];
+const MONTHOK=mo=>/^\d{4}-(0[1-9]|1[0-2])$/.test(String(mo||''));
+/* هل الصافي متاح فعلًا للشهر ده؟ لو لأ، بنقول ليه — ومبنحطش بديل */
+function payReady(e,mo){
+ if(!e)return{ok:false,why:'مفيش موظف مختار'};
+ if(!MONTHOK(mo))return{ok:false,why:'شهر المرتب مش محدد صح'};
+ let p=null;
+ try{p=window.payRow2?window.payRow2(e,mo):null}catch(x){return{ok:false,why:'حساب المرتب فشل'}}
+ if(!p||p.net==null||!isFinite(+p.net))return{ok:false,why:'الصافي مش متاح للشهر ده'};
+ return{ok:true,p:p,net:+p.net};
+}
 const PYM0=()=>GLB('pym0',null)&&GLB('pym0',null)();
 const CURV=()=>GLB('cur','');
 const RENDER=()=>{try{window.render()}catch(e){}};
@@ -107,14 +119,20 @@ function values(e,mo,ar){
  const sd=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(e.start||''));o.sday=sd?sd[3]:'';o.smon=sd?sd[2]:'';o.syr=sd?sd[1].slice(2):'';o.end=DT(e.end);o.birth=DT(e.birth||birthOf(e.nid));o.phone=e.phone||'';o.addr=e.addr||'';
  o.basic=N(e.basic);o.ins=N(e.ins);o.allow=N(e.allow);o.incent=N(e.incent);o.trans=N(e.trans);
  o.med=N(e.med);o.fam=N(e.fam);o.loan=N(e.loan);
- let p={};try{p=(window.payRow2?window.payRow2(e,mo):null)||{}}catch(x){p={}}
- o.gross=N(p.gross!=null?p.gross:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
- o.ot=N(p.ot);o.share=N(p.share);o.tax=N(p.tax);o.udv=N(p.udv);o.ndv=N(p.ndv);
- o.pen=N(p.pen);o.ded=N(p.ded);o.net=N(p.net!=null?p.net:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
- /* أجر الاشتراك = الصافي ÷ معامل النموذج (افتراضي 1.30)، والبدلات = الباقي — الاتنين بيرجعوا للصافي بالظبط */
- const _netRaw=(p.net!=null?+p.net:((+e.ins||0)+(+e.allow||0)+(+e.incent||0)));
- const _sub=Math.round(_netRaw/DIV());
- o.subWage=N(_sub);o.subAllow=N(Math.round(_netRaw)-_sub);
+ /* قيم المرتب ما بتتحسبش غير لما يكون فيه صافي حقيقي محسوب للشهر ده.
+    ممنوع نستبدل الصافي بأجر شامل أو بمجموع مكوّنات أو بصفر — العقد بيتوقّع. */
+ const pr=payReady(e,mo);
+ o.__netOk=!!pr.ok;o.__payWhy=pr.why||'';
+ if(pr.ok){
+  const p=pr.p;
+  o.gross=N(p.gross);o.ot=N(p.ot);o.share=N(p.share);o.tax=N(p.tax);o.udv=N(p.udv);o.ndv=N(p.ndv);
+  o.pen=N(p.pen);o.ded=N(p.ded);o.net=N(p.net);
+  /* أجر الاشتراك = الصافي ÷ معامل النموذج (افتراضي 1.30)، والبدلات = الباقي — الاتنين بيرجعوا للصافي بالظبط */
+  const _netRaw=+p.net;const _sub=Math.round(_netRaw/DIV());
+  o.subWage=N(_sub);o.subAllow=N(Math.round(_netRaw)-_sub);
+ }else{
+  PAYSRC.forEach(k=>{o[k]=''});
+ }
  o.co=(D.decLH&&D.decLH.company)||'';const _td=(TS.docDate||LTODAY());o.today=DT(_td);o.oday=WDAY(_td);o.mo=mo||'';o.moAr=MOAR(mo);
  return o;
 }
@@ -510,6 +528,10 @@ function vGen(){
  const isPage=t.k==='page',multi=!!(t.tbl&&t.tbl.cols&&t.tbl.cols.length);
  const usesCo=!isPage&&(t.f||[]).some(x=>/^co_/.test(String(x.s||'')));
  const sel=TS.sel||[];
+ /* لو المستند فيه أي علامة بتتحسب من المرتب، لازم يكون فيه صافي محسوب فعليًا */
+ const payUsed=[].concat(t.f||[],t.pos||[],(t.tbl&&t.tbl.cols)||[]).map(x=>({s:String(x.s||''),n:String(x.p||FLABEL[x.s]||x.s||'')})).filter(x=>PAYSRC.indexOf(x.s)>=0);
+ let payBad=[];
+ if(payUsed.length){const ids=multi?sel:[TS.emp];payBad=ids.map(id=>emps.find(x=>x.id===id)).filter(Boolean).filter(e=>!payReady(e,TS.mo).ok)}
  if(!TS.dd&&!TS.dm&&!TS.dy){const p=String(TODAYV()).split('-');TS.dy=p[0].slice(2);TS.dm=p[1];TS.dd=p[2]}
  let h=`<div class="top"><h2>📄 ${E(t.n)}</h2><div class="noprint"><button class="btn g" onclick="tplBack()">رجوع للقائمة</button></div></div>`;
  if(TS.busy)h+=`<div class="al">${E(TS.busy)}</div>`;
@@ -568,7 +590,8 @@ function vGen(){
    <label>شهر المرتب<input type="month" value="${E(TS.mo)}" onchange="tplMo(this.value)"></label>
   </div>`;
  }
- h+=`<div style="margin-top:10px"><button class="btn" onclick="tplGen()">إنشاء المستند</button></div>
+ if(payBad.length)h+=`<div class="al" style="color:var(--bad);border-color:var(--bad)">مش هينفع أطلع المستند: الصافي مش متاح لـ ${payBad.slice(0,5).map(e=>E(e.name)).join('، ')}${payBad.length>5?' وغيره':''} في شهر ${E(TS.mo||'—')} — المستند فيه علامات بتتحسب من المرتب (${payUsed.slice(0,5).map(x=>E(x.n)).join('، ')}). راجع بيانات المرتب أو اختار شهر تاني.</div>`;
+ h+=`<div style="margin-top:10px"><button class="btn"${payBad.length?' disabled style="opacity:.45;cursor:not-allowed"':''} onclick="tplGen()">إنشاء المستند</button></div>
   <p class="mut" style="margin-top:6px">${isPage?'القيم بتترسم على صفحة النموذج في الأماكن اللي حددتها.':'القيم بتتحط مكان العلامات جوه القالب، والتنسيق زي ما هو في ملفك.'}</p></div>`;
  if(TS.out)h+=TS.out.html;
  $('#main').innerHTML=h;
@@ -681,6 +704,14 @@ window.tplGen=async()=>{
  const mo=TS.mo||(PYM0()||String(TODAYV()).slice(0,7));
  TS.busy='جارٍ إنشاء المستند...';TS.out=null;vGen();
  try{
+  const payUsed=[].concat(t.f||[],t.pos||[],(t.tbl&&t.tbl.cols)||[]).map(x=>({s:String(x.s||''),n:String(x.p||FLABEL[x.s]||x.s||'')})).filter(x=>PAYSRC.indexOf(x.s)>=0);
+  if(payUsed.length){
+   const ids=(t.k==='page'&&t.tbl&&t.tbl.cols&&t.tbl.cols.length)?(TS.sel||[]):[TS.emp];
+   const list=ids.map(id=>all.find(x=>x.id===id)).filter(Boolean);
+   if(!list.length)throw new Error('اختار موظف');
+   const bad=list.filter(e=>!payReady(e,mo).ok);
+   if(bad.length)throw new Error('الصافي مش متاح لـ '+bad.slice(0,5).map(e=>e.name).join('، ')+(bad.length>5?' وغيره':'')+' في شهر '+mo+'. المستند فيه علامات بتتحسب من المرتب: '+payUsed.slice(0,6).map(x=>x.n).join('، ')+'. راجع بيانات المرتب أو اختار شهر تاني.');
+  }
   if(t.k==='docx'){
    const e=all.find(x=>x.id===TS.emp);if(!e)throw new Error('اختار موظف');
    if(typeof JSZip==='undefined'||typeof mammoth==='undefined')throw new Error('مكتبات Word مش محملة، اتأكد من الاتصال بالإنترنت');
@@ -770,5 +801,5 @@ window.tplPrint=()=>{
 };
 window.tplPrintClose=()=>{const o=document.getElementById('tpPv');if(o)o.innerHTML='';document.body.style.overflow=''};
 /* ===== واجهة برمجية للاختبار ===== */
-window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,COF:COF,DTYPES:DTYPES,DLABEL:DLABEL,autoSrc:autoSrc,values:values,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScan,xlsxFill:xlsxFill,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
+window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,COF:COF,DTYPES:DTYPES,DLABEL:DLABEL,autoSrc:autoSrc,values:values,payReady:payReady,PAYSRC:PAYSRC,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScan,xlsxFill:xlsxFill,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
 })();
