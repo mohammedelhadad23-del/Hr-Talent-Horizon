@@ -485,13 +485,13 @@ window.TPLIO={
    const s=await getDocs(collection(db,'hr_tpl'));uR(s);
    const items=[];
    s.forEach(d=>{const v=d.data()||{};if(!v.tpl)return;
-    items.push({id:d.id,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,fx:v.fx||{},pg:v.pg||0,at:v.at||'',size:v.size||0})});
+    items.push({id:d.id,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',div:+v.div||0,f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,fx:v.fx||{},pg:v.pg||0,at:v.at||'',size:v.size||0})});
    // نماذج قديمة اتحفظت في settings قبل نقل التخزين — تتقرا للعرض/الفتح بس، والحفظ بيروح للمجموعة الجديدة
    try{const o=await getDocs(collection(db,'settings'));uR(o);
     o.forEach(d=>{const id=d.id||'';if(id.indexOf('tpl_')!==0)return;if(/^tpl_.+_d\d+$/.test(id))return;
      const k=id.slice(4);if(items.some(x=>x.id===k))return;
      const v=d.data()||{};if(!v.tpl)return;
-     items.push({id:k,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,fx:v.fx||{},pg:v.pg||0,at:v.at||'',size:v.size||0,legacy:1})});
+     items.push({id:k,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',div:+v.div||0,f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,fx:v.fx||{},pg:v.pg||0,at:v.at||'',size:v.size||0,legacy:1})});
    }catch(e){}
    items.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
    return {ok:true,items};
@@ -513,7 +513,7 @@ window.TPLIO={
     parts.push(p.data().d||'')}
    let data='',pages=[];
    if(parts.length){try{const o=JSON.parse(parts.join(''));data=o.data||'';pages=o.pages||[]}catch(e){return {ok:false,err:'محتوى النموذج تالف'}}}
-   return {ok:true,tpl:{id:id,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,cst:v.cst||{},fx:v.fx||{},pg:v.pg||0,data,pages}};
+   return {ok:true,tpl:{id:id,n:v.n||'',k:v.k||'docx',dt:v.dt||'other',nm:+v.nm||0,or:v.or||'p',div:+v.div||0,f:v.f||[],pos:v.pos||[],tbl:v.tbl||null,cst:v.cst||{},fx:v.fx||{},pg:v.pg||0,data,pages}};
   }catch(e){return {ok:false,err:(e&&(e.code||e.message))||String(e)}}
  },
  async put(t){
@@ -527,7 +527,7 @@ window.TPLIO={
     for(let j=i;j<Math.min(n,i+400);j++)b.set(tPart(t.id,j),{d:payload.slice(j*TCH,(j+1)*TCH)});
     await b.commit();uW(Math.min(n,i+400)-i)}
    const b2=writeBatch(db);
-   b2.set(tMeta(t.id),{tpl:1,n:t.n,k:t.k,dt:t.dt||'other',nm:+t.nm||0,or:t.or||'p',f:t.f||[],pos:t.pos||[],tbl:t.tbl||null,cst:t.cst||{},fx:t.fx||{},pg:t.pg||0,ch:n,size:payload.length,at:new Date().toISOString(),by:(ME&&ME.uid)||''});
+   b2.set(tMeta(t.id),{tpl:1,n:t.n,k:t.k,dt:t.dt||'other',nm:+t.nm||0,or:t.or||'p',div:+t.div||0,f:t.f||[],pos:t.pos||[],tbl:t.tbl||null,cst:t.cst||{},fx:t.fx||{},pg:t.pg||0,ch:n,size:payload.length,at:new Date().toISOString(),by:(ME&&ME.uid)||''});
    for(let i=n;i<old;i++)b2.delete(tPart(t.id,i));
    await b2.commit();uW(1);
    await tplLegacyClean(t.id); // لو كان متخزن قديم في settings، النسخة المكشوفة تتشال بعد الحفظ
