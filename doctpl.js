@@ -260,7 +260,11 @@ const PRESET_S2={
 /* ===== الحالة والواجهة ===== */
 const TS=window._ts={view:'list',items:null,cos:null,err:'',busy:'',draft:null,cur:null,emp:'',mo:'',out:null,add:null,pg:0,msg:'',coSel:'',coDraft:null,fxDraft:null};
 const $=s=>document.querySelector(s);
-const canManage=()=>{const M=window.ME;return !!M&&(M.role==='admin'||M.ed===true)};
+/* نفس صلاحيات القواعد على مجموعات النماذج والشركات: القراءة للي ليه قراءة مرتبات،
+   والإضافة/التعديل للي ليه تعديل مرتبات، والحذف للمدير أو صلاحية مرتبات كاملة. */
+const payLvl=()=>{const M=window.ME;return (M&&M.perms&&M.perms.payroll)||'none'};
+const canManage=()=>{const M=window.ME;if(!M)return false;if(M.role==='admin'||M.ed===true)return true;const l=payLvl();return l==='edit'||l==='full'};
+const canDel=()=>{const M=window.ME;if(!M)return false;return M.role==='admin'||payLvl()==='full'};
 const optSrc=s=>`<option value="">— فاضي —</option>`+FIELDS.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')
  +`<optgroup label="بيانات الشركة">`+COF.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')+`</optgroup>`
  +`<option value="fixed" ${s==='fixed'?'selected':''}>بيانات ثابتة (بتتكتب مرة واحدة وتتحفظ مع النموذج)</option>`
@@ -300,7 +304,7 @@ function vList(){
   <li>ارفع قالبك مرة واحدة: <b>Word (.docx)</b> أو <b>Excel (.xlsx)</b> فيه علامات زي <b>{{الاسم}}</b>، أو <b>PDF/صورة</b> وتحدد الخانات بالماوس.</li>
   <li>اختار الموظف (والشهر لو المستند فيه قيم مرتب).</li>
   <li>البرنامج يملا البيانات ويطلع المستند: تحميل Word/Excel أو طباعة/حفظ PDF.</li></ol></div>`;
- if(!can)h+=`<div class="al">رفع النماذج وتعديلها للمدير أو من عنده صلاحية تعديل الإعدادات. تقدر تستخدم النماذج المحفوظة عادي.</div>`;
+ if(!can)h+=`<div class="al">رفع النماذج وتعديلها لمين عنده صلاحية تعديل المرتبات (أو المدير). تقدر تستخدم النماذج المحفوظة عادي. حسابك: ${E((window.ME&&window.ME.role)||'غير محدد')} · صلاحية المرتبات: ${E(payLvl())}</div>`;
  if(can)h+=`<div class="box"><div class="top"><h3>رفع قالب جديد</h3></div>
   <div style="display:flex;gap:12px;flex-wrap:wrap">
    <label class="btn" style="display:inline-flex;flex-direction:row;cursor:pointer">📄 Word أو Excel فيه علامات {{...}}<input type="file" hidden accept=".docx,.xlsx" onchange="tplPickDoc(this)"></label>
@@ -500,7 +504,7 @@ window.tplSave=async()=>{
  }catch(e){TS.busy='';alert('تعذر حفظ النموذج: '+(e&&(e.code||e.message)||e));vList()}
 };
 window.tplDel=async(id,nm)=>{
- if(!canManage()){alert('حذف النماذج للمدير فقط');return}
+ if(!canDel()){alert('حذف النماذج للمدير أو مين عنده صلاحية مرتبات كاملة');return}
  if(!confirm('حذف النموذج «'+nm+'»؟'))return;
  TS.busy='جارٍ الحذف...';vList();
  try{const r=await window.TPLIO.del(id);if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحذف');
@@ -629,7 +633,7 @@ window.tplCoSave=async()=>{
  }catch(e){alert('تعذر حفظ الشركة: '+(e&&(e.code||e.message)||e))}
 };
 window.tplCoDel=async id=>{
- if(!canManage()){alert('حذف الشركات للمدير فقط');return}
+ if(!canDel()){alert('حذف الشركات للمدير أو مين عنده صلاحية مرتبات كاملة');return}
  if(!confirm('حذف الشركة؟'))return;
  try{const r=await window.COIO.del(id);if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحذف');
   await coLoad();if(TS.coSel===id)TS.coSel='';vCo();
@@ -639,7 +643,7 @@ function vCo(){
  const items=TS.cos||[],d=TS.coDraft||null,can=canManage();
  let h=`<div class="top"><h2>🏢 شركات المستندات</h2><div class="noprint"><button class="btn g" onclick="tplBack()">رجوع للنماذج</button></div></div>`;
  h+=`<div class="box"><p class="mut">بيانات الشركة اللي بتتكتب في عقد العمل. تكتبها مرة واحدة هنا؛ ولو بتكتب عقود لأكتر من شركة، ضيف كل شركة واختارها وقت إنشاء العقد. العلامات في قالب Word: ${COF.map(f=>`<code>{{${f[1]}}}</code>`).join(' ')}</p>`;
- if(!can)h+=`<div class="al">إضافة أو تعديل الشركات للمدير أو من عنده صلاحية تعديل الإعدادات.</div>`;
+ if(!can)h+=`<div class="al">إضافة أو تعديل الشركات لمين عنده صلاحية تعديل المرتبات (أو المدير). حسابك: ${E((window.ME&&window.ME.role)||'غير محدد')} · صلاحية المرتبات: ${E(payLvl())}</div>`;
  if(can)h+=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
   <label>اسم الشركة<input id="con" value="${E(d?d.n:'')}" style="min-width:220px"></label>
   <label>اسم صاحب العمل أو المدير المسؤول<input id="coo" value="${E(d?d.own:'')}" style="min-width:240px"></label>
@@ -801,5 +805,6 @@ window.tplPrint=()=>{
 };
 window.tplPrintClose=()=>{const o=document.getElementById('tpPv');if(o)o.innerHTML='';document.body.style.overflow=''};
 /* ===== واجهة برمجية للاختبار ===== */
+try{window.addEventListener('me-ready',()=>{try{if(CURV()==='tpl')RENDER()}catch(e){}})}catch(e){}
 window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,COF:COF,DTYPES:DTYPES,DLABEL:DLABEL,autoSrc:autoSrc,values:values,payReady:payReady,PAYSRC:PAYSRC,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScan,xlsxFill:xlsxFill,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
 })();

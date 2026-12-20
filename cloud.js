@@ -24,6 +24,9 @@ const DECLEG=()=>{try{const D=APPX().D();return !!(D&&D.cfg&&D.cfg.decLegacy)}ca
 const modName=m=>(MODS.find(x=>x[0]===m)||[0,m])[1];
 const CH=700000;
 
+const payLvl=()=>((ME&&ME.perms&&ME.perms.payroll)||'none');
+const canEditPay=()=>!!ME&&(ME.role==='admin'||ME.ed===true||payLvl()==='edit'||payLvl()==='full');
+const canDelPay=()=>!!ME&&(ME.role==='admin'||payLvl()==='full');
 let app,auth,db,ME=null,SNAP={},USERS=[],unsubs=[],ready=false,seeding=false,inflight=0,timer=null,pushing=false,again=false,sec=null,rt=null,rdErr='',rdTimer=null;
 const APPX=()=>window.APP;
 const byO=(a,b)=>(a._o??1e9)-(b._o??1e9)||String(a.id).localeCompare(String(b.id));
@@ -70,7 +73,7 @@ async function onUser(u){ov('<div class="lg"><p style="text-align:center">جار
  try{const ps=await getDoc(doc(db,'users',u.uid));
   if(!ps.exists()){const mi=await getDoc(doc(db,'meta','init'));if(!mi.exists()){showBootstrap(u);return}showBlocked('حسابك لسه ما اتفعّلش. كلّم مدير النظام.');return}
   const p=ps.data();if(p.active===false){showBlocked('تم إيقاف حسابك. كلّم مدير النظام.');return}
-  ME={uid:u.uid,email:u.email,...p};window.ME=ME;if(p.role==='employee'){teardown();showSelf();return}startSync()}
+  ME={uid:u.uid,email:u.email,...p};window.ME=ME;try{window.dispatchEvent(new Event('me-ready'))}catch(e){}if(p.role==='employee'){teardown();showSelf();return}startSync()}
  catch(e){showBlocked('تعذر الاتصال بقاعدة البيانات: '+(e.message||e))}}
 window.fbLogout=()=>signOut(auth);
 
@@ -431,7 +434,7 @@ window.COIO={
  },
  async put(c){
   try{
-   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حفظ الشركات للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   if(!canEditPay())return {ok:false,err:'حفظ الشركات محتاج صلاحية تعديل على المرتبات أو حساب مدير'};
    if(!c||!c.id)return {ok:false,err:'الشركة من غير معرّف'};
    await setDoc(doc(db,'hr_co',c.id),{n:c.n||'',own:c.own||'',cr:c.cr||'',addr:c.addr||'',at:c.at||new Date().toISOString(),by:(ME&&ME.uid)||''});
    uW(1);return {ok:true,id:c.id};
@@ -439,7 +442,7 @@ window.COIO={
  },
  async del(id){
   try{
-   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حذف الشركات للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   if(!canDelPay())return {ok:false,err:'حذف الشركات محتاج صلاحية مرتبات كاملة أو حساب مدير'};
    await deleteDoc(doc(db,'hr_co',id));uD(1);return {ok:true};
   }catch(e){return {ok:false,err:TPLE(e)}}
  }
@@ -518,7 +521,7 @@ window.TPLIO={
  },
  async put(t){
   try{
-   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حفظ النماذج للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   if(!canEditPay())return {ok:false,err:'حفظ النماذج محتاج صلاحية تعديل على المرتبات أو حساب مدير'};
    const payload=JSON.stringify({data:t.data||'',pages:t.pages||[]});
    const n=Math.max(1,Math.ceil(payload.length/TCH));
    let old=0;
@@ -536,7 +539,7 @@ window.TPLIO={
  },
  async del(id){
   try{
-   if(!ME||!(ME.role==='admin'||ME.ed))return {ok:false,err:'حذف النماذج للمدير أو من عنده صلاحية تعديل الإعدادات'};
+   if(!canDelPay())return {ok:false,err:'حذف النماذج محتاج صلاحية مرتبات كاملة أو حساب مدير'};
    let ch=0;
    try{const m=await getDoc(tMeta(id));if(m.exists())ch=Math.max(0,+m.data().ch||0)}catch(e){}
    const b=writeBatch(db);
