@@ -1,4 +1,4 @@
-/* HR Talent Horizon v2.24.0 — قسم النماذج (doctpl.js)
+/* HR Talent Horizon v2.29.0 — قسم النماذج (doctpl.js)
    - ترفع قالبك مرة واحدة (Word أو Excel فيه علامات {{الاسم}}، أو PDF/صورة وتحدد الخانات بالماوس).
    - تختار الموظف (والشهر لو المستند فيه قيم مرتب) والبرنامج يملا بياناته من ملف الموظف والمرتبات.
    - المخرج: مستند جاهز للطباعة أو PDF، وملف Word/Excel بنفس تنسيق القالب الأصلي.
@@ -12,6 +12,10 @@ const NUM=(n,ar)=>Number(n||0).toLocaleString(ar?'ar-EG':'en-US',{maximumFractio
 const DT=d=>{const s=String(d||'');const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);return m?m[3]+'/'+m[2]+'/'+m[1]:s};
 const GLB=(n,d)=>{try{const v=eval(n);return v==null?d:v}catch(e){return d}};
 const TODAYV=()=>GLB('today',new Date().toISOString().slice(0,10));
+/* تاريخ اليوم بتوقيت الجهاز (مش UTC) — العقد بيتحرر بتاريخ اليوم اللي هو شايفه */
+const LTODAY=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const WDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const WDAY=d=>{const s=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));if(!s)return '';const x=new Date(+s[1],+s[2]-1,+s[3]);return WDAYS[x.getDay()]||''};
 const PYM0=()=>GLB('pym0',null)&&GLB('pym0',null)();
 const CURV=()=>GLB('cur','');
 const RENDER=()=>{try{window.render()}catch(e){}};
@@ -28,7 +32,7 @@ const FIELDS=[
  ['gross','الأجر الشامل'],['ot','قيمة الإضافي'],['share','حصة العامل في التأمينات'],['tax','ضريبة كسب العمل'],
  ['udv','خصم الغياب بإذن'],['ndv','خصم الغياب بدون إذن'],['med','استقطاع التأمين الطبي'],['fam','استقطاع تأمين الأسرة'],
  ['pen','الجزاءات'],['loan','قسط السلفة'],['ded','إجمالي الاستقطاعات'],['net','الصافي'],
- ['co','اسم الشركة'],['today','تاريخ اليوم'],['mo','شهر المرتب (YYYY-MM)'],['moAr','شهر المرتب بالعربي']
+ ['co','اسم الشركة'],['today','تاريخ اليوم'],['oday','اليوم (اسم اليوم)'],['mo','شهر المرتب (YYYY-MM)'],['moAr','شهر المرتب بالعربي']
 ];
 const FLABEL={};FIELDS.forEach(f=>FLABEL[f[0]]=f[1]);
 const CFIELDS=[['c_name','اسم المنشأة'],['c_office','مكتب التأمين'],['c_regno','رقم المنشأة'],['c_sector','قطاع المنشأة'],
@@ -81,6 +85,8 @@ addAlias('co_own',['اسم صاحب العمل','صاحب العمل','المد�
 addAlias('co_cr',['السجل التجاري','رقم السجل التجاري','سجل تجاري','commercial register']);
 addAlias('co_addr',['عنوان الشركة','عنوان المنشأة','address']);
 addAlias('today',['تاريخ اليوم','التاريخ','today','date']);
+addAlias('oday',['اليوم','اسم اليوم','يوم الاسبوع','weekday']);
+addAlias('net',['الاجر الصافي','الأجر الصافي','اجر صافي']);
 addAlias('mo',['الشهر','شهر المرتب','mo']);
 addAlias('moAr',['الشهر بالعربي','اسم الشهر','moar']);
 function autoSrc(ph){const n=NORM(ph);if(ALIAS[n])return ALIAS[n];const hit=FIELDS.find(f=>NORM(f[1])===n);return hit?hit[0]:''}
@@ -98,7 +104,7 @@ function values(e,mo,ar){
  o.gross=N(p.gross!=null?p.gross:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
  o.ot=N(p.ot);o.share=N(p.share);o.tax=N(p.tax);o.udv=N(p.udv);o.ndv=N(p.ndv);
  o.pen=N(p.pen);o.ded=N(p.ded);o.net=N(p.net!=null?p.net:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
- o.co=(D.decLH&&D.decLH.company)||'';o.today=DT(TODAYV());o.mo=mo||'';o.moAr=MOAR(mo);
+ o.co=(D.decLH&&D.decLH.company)||'';const _td=LTODAY();o.today=DT(_td);o.oday=WDAY(_td);o.mo=mo||'';o.moAr=MOAR(mo);
  return o;
 }
 /* خريطة العلامات -> نص نهائي */
@@ -123,7 +129,8 @@ function mapValues(tpl,e,mo,co){
 }
 
 /* ===== Word: قراءة وتعبئة العلامات ===== */
-const PHR=/\{(?:<[^>]*>)*\{[^{}]*?\}(?:<[^>]*>)*\}/g;
+/* العلامة ممكن تتكتب {{الاسم}} أو بالعكس }}الاسم{{ — وورد بيحفظها بالعكس لو اتكتبت جوه نص عربي RTL. بنقبل الشكلين. */
+const PHR=/(?:\{(?:<[^>]*>)*\{|\}(?:<[^>]*>)*\})[^{}]*?(?:\}(?:<[^>]*>)*\}|\{(?:<[^>]*>)*\{)/g;
 const phName=m=>m.replace(/<[^>]+>/g,'').replace(/[{}]/g,'').trim();
 function scanXml(x){const out=[];(x.match(PHR)||[]).forEach(m=>{const n=phName(m);if(n&&out.indexOf(n)<0)out.push(n)});return out}
 const XESC=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -257,7 +264,7 @@ async function listLoad(){
 }
 function vList(){
  const items=TS.items||[],can=canManage();
- let h=`<div class="top"><h2>📄 النماذج والمستندات</h2><div class="noprint"><button class="btn g" onclick="go('payroll')">رجوع للمرتبات</button> <button class="btn g" onclick="tplGoCo()">🏢 الشركات</button></div></div>`;
+ let h=`<div class="top"><h2>📄 نماذج العمل</h2><div class="noprint"><button class="btn g" onclick="tplGoCo()">🏢 الشركات</button></div></div>`;
  if(TS.busy)h+=`<div class="al">${E(TS.busy)}</div>`;
  if(TS.err)h+=`<div class="al" style="color:var(--bad)">تعذر تحميل النماذج: ${E(TS.err)}${/permission/i.test(TS.err)?' — حسابك مالوش صلاحية قراءة الإعدادات.':''}</div>`;
  h+=`<div class="box"><h3>إزاي تعمل مستند من قالبك</h3><ol class="mut" style="padding-inline-start:20px;line-height:2">
