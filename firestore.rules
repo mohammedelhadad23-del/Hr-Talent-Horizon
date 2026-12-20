@@ -16,11 +16,14 @@ service cloud.firestore {
       return active() && (profile().role == 'admin' || profile().perms.get(m, 'none') != 'none');
     }
     // الإيميل الوحيد المسموح له بإنشاء أول مدير
-    // __OWNER_EMAIL__ placeholder: replaced at deploy time (see FIRESTORE_RULES.md). Left as is, nobody can bootstrap (fails closed).
     function isOwner() { return request.auth.token.email == '__OWNER_EMAIL__'; }
     function canEditAny() { return active() && (profile().role == 'admin' || profile().ed == true); }
     function canEdit(m) {
       return active() && (profile().role == 'admin' || profile().perms.get(m, 'none') in ['edit','full']);
+    }
+    // الحذف: مدير أو صلاحية full على الموديول (زي زر الحذف في الشاشات)
+    function canDel(m) {
+      return active() && (profile().role == 'admin' || profile().perms.get(m, 'none') == 'full');
     }
 
     // الحسابات والصلاحيات
@@ -34,7 +37,7 @@ service cloud.firestore {
             && !exists(/databases/$(database)/documents/meta/init)
             && existsAfter(/databases/$(database)/documents/meta/init));
       allow update: if isAdmin();
-      allow delete: if isAdmin() && resource.data.role != 'admin';
+      allow delete: if isAdmin() && resource.data.role != "admin";
     }
 
     // علامة إعداد النظام لأول مرة
@@ -118,6 +121,24 @@ service cloud.firestore {
     match /hr_ins/{id}    { allow read: if canReadMod('ben'); allow write: if canEdit('ben'); }
     match /hr_pols/{id}   { allow read: if canReadMod('payroll'); allow write: if canEdit('payroll'); }
 
+    // نماذج المستندات: بيانات النموذج وأجزاء محتواه — مقصورة على موديول المرتبات (payroll)
+    match /hr_tpl/{id} {
+      allow read: if canReadMod('payroll');
+      allow create, update: if canEdit('payroll');
+      allow delete: if canDel('payroll');
+      match /d/{i} {
+        allow read: if canReadMod('payroll');
+        allow create, update: if canEdit('payroll');
+        allow delete: if canDel('payroll');
+      }
+    }
+    // شركات المستندات: اسم الشركة وصاحب العمل والسجل التجاري والعنوان — تتحفظ مرة وتتختار لكل عقد
+    match /hr_co/{id} {
+      allow read: if canReadMod('payroll');
+      allow create, update: if canEdit('payroll');
+      allow delete: if canDel('payroll');
+    }
+
     // تسجيل حضور وانصراف الموظف من موبايله (حساب بدور employee): إنشاء فقط، لا تعديل. الوقت من السيرفر.
     match /hr_chk/{id} {
       allow create: if active() && profile().role == 'employee'
@@ -138,5 +159,4 @@ service cloud.firestore {
     }
   }
 }
-
 
