@@ -880,11 +880,11 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="extras.js?v=2.35.0"></script><script src="analytics.js?v=2.35.0"></script><script src="checkin.js?v=2.35.0"></script><script src="device.js?v=2.35.0"></script><script src="zkdev.js?v=2.35.0"></script><script src="memo.js?v=2.35.0"></script>
-<script type="module" src="cloud.js?v=2.35.0"></script>
+<script src="extras.js?v=2.36.0"></script><script src="analytics.js?v=2.36.0"></script><script src="checkin.js?v=2.36.0"></script><script src="device.js?v=2.36.0"></script><script src="zkdev.js?v=2.36.0"></script><script src="memo.js?v=2.36.0"></script>
+<script type="module" src="cloud.js?v=2.36.0"></script>
 <script>
-/* v2.35.0 — قسم النماذج (doctpl.js مدمج) */
-/* HR Talent Horizon v2.35.0 — قسم النماذج (doctpl.js)
+/* v2.36.0 — قسم النماذج (doctpl.js مدمج) */
+/* HR Talent Horizon v2.36.0 — قسم النماذج (doctpl.js)
    - ترفع قالبك مرة واحدة (Word أو Excel فيه علامات {{الاسم}}، أو PDF/صورة وتحدد الخانات بالماوس).
    - تختار الموظف (والشهر لو المستند فيه قيم مرتب) والبرنامج يملا بياناته من ملف الموظف والمرتبات.
    - المخرج: مستند جاهز للطباعة أو PDF، وملف Word/Excel بنفس تنسيق القالب الأصلي.
@@ -937,7 +937,8 @@ const FIELDS=[
 const FLABEL={};FIELDS.forEach(f=>FLABEL[f[0]]=f[1]);
 const CFIELDS=[['c_name','اسم المنشأة'],['c_office','مكتب التأمين'],['c_regno','رقم المنشأة'],['c_sector','قطاع المنشأة'],
  ['c_tax','رقم التسجيل الضريبي'],['c_cr','رقم السجل التجاري'],['c_cru','رقم السجل التجاري الموحد'],['c_phone','تليفون المنشأة'],
- ['a_name','مقدم الطلب'],['a_role','صفة مقدم الطلب'],['a_ins','الرقم التأميني لمقدم الطلب'],['a_nid','الرقم القومي لمقدم الطلب']];
+ ['a_name','اسم المفوض'],['a_role','صفة المفوض'],['a_phone','تليفون المفوض'],['a_ins','الرقم التأميني للمفوض'],['a_nid','الرقم القومي للمفوض']];
+const AGENT_ROWS=[['a_name','اسم المفوض'],['a_role','الصفة'],['a_phone','التليفون'],['a_nid','الرقم القومي'],['a_ins','الرقم التأميني']];
 const COF=[['co_name','اسم الشركة','n'],['co_own','اسم صاحب العمل أو المدير المسؤول','own'],['co_cr','السجل التجاري','cr'],['co_addr','عنوان الشركة','addr']];
 const DTYPES=[['contract','عقد عمل'],['s2','استمارة س2'],['s6','استمارة س6'],['s1','استمارة س1'],['pay','مفردات المرتب'],['other','مستند آخر']];
 const DLABEL={};DTYPES.forEach(d=>DLABEL[d[0]]=d[1]);
@@ -994,7 +995,12 @@ addAlias('subAllow',['البدلات المحسوبة','بدلات محسوبة'
 addAlias('net',['الاجر الصافي','الأجر الصافي','اجر صافي']);
 addAlias('mo',['الشهر','شهر المرتب','mo']);
 addAlias('moAr',['الشهر بالعربي','اسم الشهر','moar']);
-function autoSrc(ph){const n=NORM(ph);if(ALIAS[n])return ALIAS[n];const hit=FIELDS.find(f=>NORM(f[1])===n);return hit?hit[0]:''}
+addAlias('a_name',['اسم المفوض','المفوض','مقدم الطلب','اسم مقدم الطلب','اسم صاحب الطلب']);
+addAlias('a_role',['صفة المفوض','صفة مقدم الطلب','الصفة','صفه']);
+addAlias('a_phone',['تليفون المفوض','رقم تليفون المفوض','تليفون مقدم الطلب','موبايل المفوض']);
+addAlias('a_nid',['الرقم القومي للمفوض','رقم قومي للمفوض','الرقم القومي لمقدم الطلب','الرقم القومي لصاحب الطلب']);
+addAlias('a_ins',['الرقم التأميني للمفوض','الرقم التاميني للمفوض','الرقم التأميني لمقدم الطلب','الرقم التاميني لمقدم الطلب']);
+function autoSrc(ph){const n=NORM(ph);if(ALIAS[n])return ALIAS[n];const hit=FIELDS.find(f=>NORM(f[1])===n)||CFIELDS.find(f=>NORM(f[1])===n);return hit?hit[0]:''}
 
 /* ===== قيم المستند ===== */
 function values(e,mo,ar){
@@ -1030,9 +1036,14 @@ function pageValues(tpl,e,mo,dt){
  v.dday=D;v.dmon=M;v.dyr=Y;v.dfull=(D&&M&&Y)?(D+'/'+M+'/'+Y):'';
  return v;
 }
-function mapValues(tpl,e,mo,co){
- const v=values(e,mo,tpl&&tpl.nm===1),out={};
+function fieldValues(tpl,e,mo,co){
+ const v=values(e,mo,tpl&&tpl.nm===1);
  COF.forEach(f=>{const cv=(co&&co[f[2]]!=null)?String(co[f[2]]):'';v[f[0]]=(cv||(f[0]==='co_name'?(v.co||''):''))});
+ const cst=(tpl&&tpl.cst)||{};CFIELDS.forEach(f=>{v[f[0]]=(cst[f[0]]!=null?String(cst[f[0]]):'')});
+ return v;
+}
+function mapValues(tpl,e,mo,co){
+ const v=fieldValues(tpl,e,mo,co),out={};
  const fx=(tpl&&tpl.fx)||{};
  (tpl.f||[]).forEach(f=>{
   if(f.s==='fixed'){out[f.p]=fx[f.p]!=null?String(fx[f.p]):'';return}
@@ -1063,8 +1074,99 @@ async function docxFill(u,map){
  return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
 /* ===== Excel ===== */
-function xlsxScan(wb){const out=[];wb.SheetNames.forEach(n=>{const ws=wb.Sheets[n];Object.keys(ws).forEach(a=>{if(a[0]==='!')return;const c=ws[a];if(c&&c.t==='s'&&typeof c.v==='string')scanXml(c.v).forEach(p=>{if(out.indexOf(p)<0)out.push(p)})})});return out}
-function xlsxFill(wb,map){wb.SheetNames.forEach(n=>{const ws=wb.Sheets[n];Object.keys(ws).forEach(a=>{if(a[0]==='!')return;const c=ws[a];if(c&&c.t==='s'&&typeof c.v==='string'&&PHR.test(c.v)){PHR.lastIndex=0;c.v=fillXml(c.v,map);delete c.w;delete c.h}})})}
+/* مش بنعيد بناء الملف بمكتبة Excel: بنفتح الـ xlsx كـ zip ونغيّر نص خلايا العلامات وخانات الأرقام المقسّمة بس.
+   الشيتات وأسماؤها وترتيبها والصور والروابط والتنسيق وإعداد الطباعة والمعادلات كلها بتفضل زي ما هي بالحرف. */
+const XU=s=>String(s==null?'':s).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#x([0-9a-f]+);/gi,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/&#(\d+);/g,(m,d)=>String.fromCharCode(+d)).replace(/&amp;/g,'&');
+const siText=x=>XU((x.match(/<t[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>t.replace(/^<t[^>]*>/,'').replace(/<\/t>$/,'')).join(''));
+const XNUM=s=>/^-?\d+(\.\d+)?$/.test(String(s).trim());
+const hasPHR=s=>{PHR.lastIndex=0;const r=PHR.test(s);PHR.lastIndex=0;return r};
+const xlFiles=z=>Object.keys(z.files).filter(n=>/^xl\/worksheets\/sheet\d*\.xml$/.test(n));
+const XATTRS=a=>{const o={};(String(a).match(/([a-zA-Z]+)="([^"]*)"/g)||[]).forEach(p=>{const m=p.match(/([a-zA-Z]+)="([^"]*)"/);if(m)o[m[1]]=m[2]});return o};
+const XCELL=/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+/* خانة رقم مقسّم: معادلة بتاخد حرف واحد من مرجع خارجي RIGHT('[2]...'!C7,3) */
+const DIGITK=f=>{const m=/RIGHT\(\s*[^(),]*\[[^\]]*\][^(),]*?,\s*(\d+)\s*\)/.exec(f||'');return m?+m[1]:0};
+function xlCells(x){const out=[];let m;XCELL.lastIndex=0;while((m=XCELL.exec(x))){const at=XATTRS(m[1]);const ref=at.r||'';out.push({raw:m[0],at:at,body:m[2]||'',ref:ref,row:+ref.replace(/[A-Z]/g,''),col:ref.replace(/\d/g,'')})}return out}
+function xlShared(x){return (String(x||'').match(/<si>[\s\S]*?<\/si>/g)||[]).map(siText)}
+/* بيجمع خانات الأرقام المقسّمة في كل صف ويحدد الرقم اللي بتقراه من العنوان اللي جنبها (الرقم التأميني / الرقم القومي) */
+function xlDigitGroups(cells,S){
+ const rows={};
+ cells.forEach(c=>{const m=c.body&&/<f>([\s\S]*?)<\/f>/.exec(c.body);if(!m)return;const k=DIGITK(XU(m[1]));if(!k)return;(rows[c.row]=rows[c.row]||{cells:[],label:''}).cells.push({c:c,k:k})});
+ cells.forEach(c=>{const g=rows[c.row];if(!g||g.label)return;let t='';
+  if(c.at.t==='s'){const v=/<v>(\d+)<\/v>/.exec(c.body);t=v?S[+v[1]]||'':''}
+  else if(c.at.t==='inlineStr')t=siText(c.body);
+  if(t&&t.trim()&&!hasPHR(t))g.label=t.trim()});
+ const DG={insno:'a_ins',nid:'a_nid',phone:'a_phone'};
+ return Object.keys(rows).map(r=>{const g=rows[r];const key=autoSrc(g.label);return{row:+r,label:g.label,key:DG[key]||key,cells:g.cells.map(d=>({ref:d.c.ref,k:d.k}))}}).filter(g=>g.cells.length);
+}
+async function xlsxScanRaw(u){
+ const z=await JSZip.loadAsync(dataURLtoU8(u)),ph=[],digits=[];
+ const ss=z.file('xl/sharedStrings.xml');
+ const S=ss?xlShared(await ss.async('string')):[];
+ if(ss)S.forEach(t=>scanXml(t).forEach(p=>{if(ph.indexOf(p)<0)ph.push(p)}));
+ for(const n of xlFiles(z)){
+  const x=await z.file(n).async('string');
+  (x.match(/<is>[\s\S]*?<\/is>/g)||[]).forEach(is=>scanXml(siText(is)).forEach(p=>{if(ph.indexOf(p)<0)ph.push(p)}));
+  xlDigitGroups(xlCells(x),S).forEach(g=>digits.push({sheet:n,row:g.row,label:g.label,key:g.key,count:g.cells.length}));
+ }
+ return {ph:ph,digits:digits};
+}
+async function xlsxFillRaw(u,map,vals,dg){
+ const z=await JSZip.loadAsync(dataURLtoU8(u));
+ const ss=z.file('xl/sharedStrings.xml');
+ const S=ss?xlShared(await ss.async('string')):[];
+ let changed=0,touchedFormula=false;
+ if(ss){
+  let x=await ss.async('string');
+  x=x.replace(/<si>[\s\S]*?<\/si>/g,si=>{
+   const txt=siText(si);if(!hasPHR(txt))return si;
+   const out=fillXml(txt,map);if(out===txt)return si;
+   changed++;
+   return '<si><t xml:space="preserve">'+out+'</t></si>';
+  });
+  if(changed)z.file('xl/sharedStrings.xml',x,{createFolders:false});
+ }
+ for(const n of xlFiles(z)){
+  let x=await z.file(n).async('string');const before=x;
+  const cells=xlCells(x);
+  /* خانات الأرقام المقسّمة: بنحسب كل خانة من الرقم اللي في الصف، ونشيل معادلتها */
+  const plan={};
+  xlDigitGroups(cells,S).forEach(g=>{
+   const pick=(dg||[]).filter(x=>x&&x.row===g.row&&(!x.sheet||x.sheet===n))[0];
+   const key=(pick&&pick.key)||g.key;
+   if(!key)return;
+   const val=String((vals&&vals[key]!=null)?vals[key]:'').trim();
+   if(!val)return;
+   g.cells.forEach(d=>{plan[d.ref]=(val.length>=d.k)?val[val.length-d.k]:''});
+  });
+  if(Object.keys(plan).length)touchedFormula=true;
+  x=x.replace(XCELL,(m,attrStr,body)=>{
+   const at=XATTRS(attrStr);
+   if(at.r&&Object.prototype.hasOwnProperty.call(plan,at.r)){
+    const keep=' r="'+at.r+'"'+(at.s?' s="'+at.s+'"':'');
+    const d=plan[at.r];changed++;
+    return d===''?'<c'+keep+'/>':'<c'+keep+' t="inlineStr"><is><t>'+XESC(d)+'</t></is></c>';
+   }
+   const b=body||'';
+   if(/<is>[\s\S]*?<\/is>/.test(b)){
+    const is=/<is>[\s\S]*?<\/is>/.exec(b)[0];const txt=siText(is);
+    if(hasPHR(txt)){const out=fillXml(txt,map);if(out!==txt){changed++;return m.replace(is,'<is><t xml:space="preserve">'+out+'</t></is>')}}
+   }
+   return m;
+  });
+  if(x!==before)z.file(n,x,{createFolders:false});
+ }
+ if(!changed)throw new Error('مالقيتش أي علامة {{...}} تتغيّر في الملف');
+ /* من غير مدخلات فولدر زيادة في الـ zip */
+ /* لو شلنا معادلات، بنشيل calcChain عشان إكسل يبنيه من جديد بدل ما يشتكي من ملف تالف */
+ if(touchedFormula){
+  z.remove('xl/calcChain.xml');
+  const ct=z.file('[Content_Types].xml');
+  if(ct){let s=await ct.async('string');s=s.replace(/<Override[^>]*calcChain\.xml[^>]*\/>/g,'');z.file('[Content_Types].xml',s,{createFolders:false})}
+  const wr=z.file('xl/_rels/workbook.xml.rels');
+  if(wr){let s=await wr.async('string');s=s.replace(/<Relationship[^>]*calcChain\.xml[^>]*\/>/g,'');z.file('xl/_rels/workbook.xml.rels',s,{createFolders:false})}
+ }
+ return await z.generateAsync({type:'uint8array',compression:'DEFLATE'});
+}
 /* ===== PDF / صور: تحويل الصفحات لصور ===== */
 function loadPdfJs(){
  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
@@ -1153,6 +1255,7 @@ const canManage=()=>{const M=window.ME;if(!M)return false;if(M.role==='admin'||M
 const canDel=()=>{const M=window.ME;if(!M)return false;return M.role==='admin'||payLvl()==='full'};
 const optSrc=s=>`<option value="">— فاضي —</option>`+FIELDS.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')
  +`<optgroup label="بيانات الشركة">`+COF.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')+`</optgroup>`
+ +`<optgroup label="بيانات المفوض والمنشأة">`+CFIELDS.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')+`</optgroup>`
  +`<option value="fixed" ${s==='fixed'?'selected':''}>بيانات ثابتة (بتتكتب مرة واحدة وتتحفظ مع النموذج)</option>`
  +`<option value="const" ${s==='const'?'selected':''}>نص ثابت لهذا المستند بس</option>`;
 function helpBox(){
@@ -1232,10 +1335,10 @@ async function tplPickDoc(inp){
  if(f.size>1.5e6){alert('الملف أكبر من ١٫٥ ميجا — صغّر القالب أو ارفعه كصورة.');return}
  TS.busy='جارٍ قراءة القالب...';TS.view='list';vList();
  try{
-  const u=await readURL(f);let ph=[];
+  const u=await readURL(f);let ph=[],dg=[];
   if(k==='docx'){if(typeof JSZip==='undefined')throw new Error('مكتبة Word مش محملة، اتأكد من الاتصال بالإنترنت');ph=await docxScan(u)}
-  else{if(typeof XLSX==='undefined')throw new Error('مكتبة Excel مش محملة');const wb=XLSX.read(String(u).split(',')[1],{type:'base64'});ph=xlsxScan(wb)}
-  TS.draft={k:k,n:f.name.replace(/\.(docx|xlsx)$/i,''),data:u,f:ph.map(p=>({p:p,s:autoSrc(p)||'fixed'})),fx:{},pos:[],pages:[],nm:0};
+  else{if(typeof JSZip==='undefined')throw new Error('مكتبة Excel مش محملة، اتأكد من الاتصال بالإنترنت');const sc=await xlsxScanRaw(u);ph=sc.ph;dg=sc.digits}
+  TS.draft={k:k,n:f.name.replace(/\.(docx|xlsx)$/i,''),data:u,f:ph.map(p=>({p:p,s:autoSrc(p)||'fixed'})),fx:{},pos:[],pages:[],nm:0,dg:dg};
   TS.busy='';TS.view='map';RENDER();
  }catch(e){TS.busy='';alert('تعذر قراءة القالب: '+(e&&e.message||e));vList()}
 }
@@ -1269,6 +1372,24 @@ function vMap(){
   <div class="tw"><table><tr><th>البيان</th><th>القيمة الثابتة</th></tr>
   ${fxList.map(x=>`<tr><td><code>{{${E(x.p)}}}</code></td><td><input style="min-width:320px" value="${E((d.fx||{})[x.p]||'')}" oninput="tplFx('${E(x.p).replace(/'/g,'')}',this.value)"></td></tr>`).join('')}
   </table></div></div>`;
+  if(d.k!=='page'){
+   const agentUsed=(d.f||[]).filter(x=>String(x.s||'').indexOf('a_')===0);
+   const agentEmpty=agentUsed.filter(x=>!String(((d.cst||{})[x.s])||'').trim()).length;
+   h+=`<div class="box"><div class="top"><h3>بيانات المفوض</h3></div>
+   <p class="mut">تتكتب مرة واحدة وتتحفظ مع النموذج، وتتكرر في كل مستند بتعمله منه. العلامات: {{اسم المفوض}} · {{الصفة}} · {{تليفون المفوض}} · {{الرقم القومي للمفوض}} · {{الرقم التأميني للمفوض}}.</p>
+   <div class="tw"><table><tr><th>البيان</th><th>القيمة</th></tr>
+   ${AGENT_ROWS.map(f=>`<tr><td>${f[1]}</td><td><input style="min-width:320px" value="${E((d.cst||{})[f[0]]||'')}" oninput="tplCst('${f[0]}',this.value)"></td></tr>`).join('')}
+   </table></div>
+   <p class="mut">الرقم القومي والرقم التأميني من غير «للمفوض» بياخدوا بيانات الموظف نفسه — لو القالب بيقصد المفوض اختار «الرقم القومي للمفوض».</p>
+   ${agentEmpty?`<p class="mut" style="color:var(--warn)">${agentEmpty} علامة بتاخد من بيانات المفوض والخلية فاضية — هتطلع فاضية في المستند.</p>`:''}</div>`;
+   if(d.k==='xlsx'&&(d.dg||[]).length){
+    h+=`<div class="box"><div class="top"><h3>خانات الأرقام المقسّمة (${d.dg.length})</h3></div>
+    <p class="mut">الملف فيه خانات كل خانة فيها رقم واحد من رقم طويل (زي الرقم القومي والرقم التأميني)، ومعادلاتها بتقرا من ملف تاني مش موجود على الموبايل. البرنامج بيملا كل خانة من القيمة اللي تختارها هنا.</p>
+    <div class="tw"><table><tr><th>مكانها في الملف</th><th>تتملا من</th></tr>
+    ${d.dg.map((g,i)=>`<tr><td>صف ${g.row} — ${E(g.label||'من غير عنوان')} <span class="mut">(${g.count} خانة)</span></td><td><select onchange="tplDg(${i},this.value)">${optSrc(g.key)}</select></td></tr>`).join('')}
+    </table></div>${d.dg.filter(g=>!g.key).length?`<p class="mut" style="color:var(--warn)">${d.dg.filter(g=>!g.key).length} مجموعة مالهاش مصدر — خاناتها هتفضل زي ما هي في الملف.</p>`:''}</div>`;
+   }
+  }
   h+=`<div class="box"><div class="top"><h3>الخانات اللي اتلقت في القالب (${d.f.length})</h3></div>
   <p class="mut">اختار لكل علامة البيان اللي تتملا منه. اللي تسيبه «فاضي» هيطلع فاضي في المستند.</p>
   <div class="tw"><table><tr><th>العلامة في القالب</th><th>تتملا من</th><th>نص ثابت</th></tr>
@@ -1283,6 +1404,7 @@ function vMap(){
 window.tplSrc=(i,v)=>{TS.draft.f[i].s=v;if(v==='const'&&!TS.draft.f[i].c)TS.draft.f[i].c='';vMap()};
 window.tplConst=(i,v)=>{TS.draft.f[i].c=v};
 window.tplFx=(p,v)=>{const d=TS.draft;if(!d)return;d.fx=d.fx||{};d.fx[p]=v};
+window.tplDg=(i,v)=>{const d=TS.draft;if(!d||!d.dg||!d.dg[i])return;d.dg[i].key=v;vMap()};
 window.tplCancel=()=>{TS.draft=null;TS.out=null;TS.view='list';TS.busy='';RENDER()};
 window.tplBack=()=>{TS.cur=null;TS.out=null;TS.view='list';RENDER()};
 /* ===== شاشة تحديد الخانات (PDF/صورة) ===== */
@@ -1401,7 +1523,7 @@ window.tplSave=async()=>{
  if(d.k!=='page'&&!(d.f||[]).length){alert('القالب مافيهوش علامات، مش هينفع يتملا');return}
  if(d.k==='page'&&!(d.pos||[]).length){alert('حدد مكان خانة واحدة على الأقل على الصفحة');return}
  TS.busy='جارٍ حفظ النموذج...';RENDER();
- const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,dt:(d.dt||'other'),nm:(+d.nm||0),or:d.or||'p',div:(+d.div>1?+d.div:1.3),f:d.f||[],pos:d.pos||[],tbl:d.tbl||null,cst:d.cst||{},fx:d.fx||{},pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
+ const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,dt:(d.dt||'other'),nm:(+d.nm||0),or:d.or||'p',div:(+d.div>1?+d.div:1.3),f:d.f||[],pos:d.pos||[],tbl:d.tbl||null,cst:d.cst||{},fx:d.fx||{},dg:d.dg||[],pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
  try{
   const r=await window.TPLIO.put(t);
   if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحفظ');
@@ -1633,10 +1755,10 @@ window.tplGen=async()=>{
     <div class="tpprev" style="line-height:1.8">${html}</div></div>`,blob,fn:safeName(t.n+' - '+e.name)+'.docx',print:html};
   }else if(t.k==='xlsx'){
    const e=all.find(x=>x.id===TS.emp);if(!e)throw new Error('اختار موظف');
-   if(typeof XLSX==='undefined')throw new Error('مكتبة Excel مش محمولة');
-   const wb=XLSX.read(String(t.data).split(',')[1],{type:'base64'});
-   xlsxFill(wb,mapValues(t,e,mo));
-   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'}),blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+   if(typeof JSZip==='undefined')throw new Error('مكتبة Excel مش محمولة، اتأكد من الاتصال بالإنترنت');
+   const bytes=await xlsxFillRaw(t.data,mapValues(t,e,mo,coObj()),fieldValues(t,e,mo,coObj()),t.dg||[]);
+   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+   const wb=XLSX.read(bytes,{type:'array'});
    let prev='';
    wb.SheetNames.forEach(n=>{const ws=wb.Sheets[n],aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
     prev+=`<h4 style="margin:10px 0 4px">${E(n)}</h4><div class="tw"><table>${aoa.slice(0,40).map(r=>`<tr>${r.slice(0,14).map(c=>`<td>${E(typeof c==='number'?NUM(c):c)}</td>`).join('')}</tr>`).join('')}</table></div>`});
@@ -1714,7 +1836,7 @@ window.tplPrintClose=()=>{const o=document.getElementById('tpPv');if(o)o.innerHT
 /* ===== واجهة برمجية للاختبار ===== */
 try{window.addEventListener('me-ready',()=>{try{if(CURV()==='tpl')RENDER()}catch(e){}})}catch(e){}
 try{window.addEventListener('me-state',()=>{if(!window.ME){try{if(CURV()==='tpl')RENDER()}catch(e){}}})}catch(e){}
-window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,COF:COF,DTYPES:DTYPES,DLABEL:DLABEL,autoSrc:autoSrc,values:values,payReady:payReady,PAYSRC:PAYSRC,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScan,xlsxFill:xlsxFill,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
+window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,COF:COF,DTYPES:DTYPES,DLABEL:DLABEL,autoSrc:autoSrc,values:values,payReady:payReady,PAYSRC:PAYSRC,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScanRaw,xlsxFill:xlsxFillRaw,fieldValues:fieldValues,xlsxScanRaw:xlsxScanRaw,xlsxFillRaw:xlsxFillRaw,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
 })();
 
 </script>
