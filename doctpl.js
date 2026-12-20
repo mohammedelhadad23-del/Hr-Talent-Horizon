@@ -297,14 +297,22 @@ async function listLoad(){
  if(CURV()==='tpl'&&document.getElementById('main'))RENDER();
 }
 /* شاشة انتظار بيانات الحساب: بتحاول تاني، وبعد شوية بتقول الحقيقة بدل ما تقول «مفيش صلاحية» */
+function accInfo(){const s=window.ME_STATE||{};return{st:s.status||'loading',code:s.code||'',uid:s.uid||'',email:s.email||''}}
 function waitAcc(){
- const n=(TS.accTries=(TS.accTries||0)+1);
- if(n<=15){
-  $('#main').innerHTML='<div class="box"><p class="mut">جارٍ تحميل بيانات حسابك…</p></div>';
-  setTimeout(()=>{if(CURV()==='tpl')RENDER()},400);
-  return;
+ const A=accInfo(),n=(TS.accTries=(TS.accTries||0)+1);
+ const who=`<p class="mut">الإيميل: <b>${E(A.email||'—')}</b> · معرّف الحساب: <code>${E(A.uid||'—')}</code></p>`;
+ const retry=`<button class="btn" onclick="_ts.accTries=0;if(window.reloadProfile)window.reloadProfile();else render()">إعادة المحاولة</button>`;
+ if(A.st==='loading'){
+  if(n<=15){$('#main').innerHTML=`<div class="box"><p class="mut">جارٍ تحميل بيانات حسابك… (${n}/15)</p></div>`;setTimeout(()=>{if(CURV()==='tpl')RENDER()},400);return}
+  $('#main').innerHTML=`<div class="box"><h2>الحساب لسه بيتحمّل</h2><p class="mut">البرنامج طلب بيانات حسابك من السيرفر ولسه مستني الرد. جرّب تاني.</p>${who}${retry}</div>`;return;
  }
- $('#main').innerHTML='<div class="box"><h2>مفيش بيانات لحسابك</h2><p class="mut">التطبيق مش لاقي حسابك على السيرفر، عشان كده مش بيقدر يحدد صلاحياتك. اقفل التطبيق وافتحه تاني، ولو فضلت المشكلة سجّل خروج ودخول.</p><button class="btn" onclick="_ts.accTries=0;render()">إعادة المحاولة</button></div>';
+ if(A.st==='slow'){$('#main').innerHTML=`<div class="box"><h2>القراءة بطيئة</h2><p class="mut">طلب بيانات حسابك من السيرفر عدّى ٨ ثواني وما وصلش رد. الشبكة بطيئة أو السيرفر مش مستجيب. جرّب تاني.</p>${who}${retry}</div>`;return}
+ if(A.st==='missing'){$('#main').innerHTML=`<div class="box"><h2>مفيش مستخدم بالمعرّف ده</h2><p class="mut">سجّلت دخول، والسيرفر رد إن مفيش مستخدم بالمعرّف اللي في الجلسة. يعني الحساب اللي بتسجّل بيه مش موجود في قائمة المستخدمين. كلّم مدير النظام يضيفه، أو سجّل خروج ودخول بإيميل تاني.</p>${who}${retry}</div>`;return}
+ if(A.st==='denied'){$('#main').innerHTML=`<div class="box"><h2>السيرفر رفض قراءة حسابك</h2><p class="mut">الحساب موجود لكن قراءة بياناته اترفضت (<code>permission-denied</code>) — قواعد الأمان مش سامحة، أو الجلسة قديمة. جرّب تاني، ولو فضلت سجّل خروج ودخول.</p>${who}${retry}</div>`;return}
+ if(A.st==='error'){$('#main').innerHTML=`<div class="box"><h2>تعذر قراءة بيانات حسابك</h2><p class="mut">القراءة فشلت والسبب: <code>${E(A.code||'غير معروف')}</code>. جرّب تاني.</p>${who}${retry}</div>`;return}
+ if(A.st==='noauth'){$('#main').innerHTML=`<div class="box"><h2>مش مسجّل دخول</h2><p class="mut">الجلسة انتهت. سجّل دخول تاني.</p>${retry}</div>`;return}
+ if(A.st==='ready'){$('#main').innerHTML=`<div class="box"><h2>بيانات الحساب مش متاحة للقسم ده</h2><p class="mut">الحساب اتقرأ من السيرفر لكن القسم مش شايفه. جرّب تحديث الصفحة.</p>${who}${retry}</div>`;return}
+ $('#main').innerHTML=`<div class="box"><h2>حالة الحساب: ${E(A.st)}</h2><p class="mut">القسم مش قادر يحدد صلاحياتك من الحالة دي. جرّب تاني.</p>${who}${retry}</div>`;
 }
 function vList(){
  if(!window.ME)return waitAcc();
@@ -819,5 +827,6 @@ window.tplPrint=()=>{
 window.tplPrintClose=()=>{const o=document.getElementById('tpPv');if(o)o.innerHTML='';document.body.style.overflow=''};
 /* ===== واجهة برمجية للاختبار ===== */
 try{window.addEventListener('me-ready',()=>{try{if(CURV()==='tpl')RENDER()}catch(e){}})}catch(e){}
+try{window.addEventListener('me-state',()=>{if(!window.ME){try{if(CURV()==='tpl')RENDER()}catch(e){}}})}catch(e){}
 window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,COF:COF,DTYPES:DTYPES,DLABEL:DLABEL,autoSrc:autoSrc,values:values,payReady:payReady,PAYSRC:PAYSRC,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScan,xlsxFill:xlsxFill,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
 })();

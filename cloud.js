@@ -45,7 +45,7 @@ function boot(){
  injectCss();
  try{app=initializeApp(FIREBASE_CONFIG);auth=getAuth(app);db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}
  catch(e){ov('<div class="lg"><h2>خطأ في إعدادات Firebase</h2><p class="lm">راجع ملف firebase-config.js</p></div>');return}
- onAuthStateChanged(auth,u=>{if(!u){teardown();ME=null;window.ME=null;showLogin()}else onUser(u)});
+ onAuthStateChanged(auth,u=>{if(!u){teardown();ME=null;window.ME=null;setMeState('noauth');showLogin()}else onUser(u)});
  addEventListener('online',setStatus);addEventListener('offline',setStatus);
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();window._ip=e;if(ME&&ready)nav()});
 }
@@ -69,12 +69,14 @@ function showLogin(msg){ov(`<div class="lg"><h2>HR Talent Horizon</h2><form id="
 function showBlocked(msg){ov(`<div class="lg"><h2>تنبيه</h2><p>${esc(msg)}</p><button class="btn" id="lo">تسجيل الخروج</button></div>`);$('#lo').onclick=()=>signOut(auth)}
 function showBootstrap(u){ov(`<div class="lg"><h2>إعداد النظام لأول مرة</h2><p class="lm">أنت أول مستخدم، فهتتحول لـ <b>مدير النظام</b> وتقدر تضيف باقي الحسابات.</p><form id="bf"><label>اسمك<input id="bn" required></label><label><input type="radio" name="bm" value="empty" checked style="width:auto"> ابدأ بقاعدة بيانات فاضية</label><label><input type="radio" name="bm" value="local" style="width:auto"> ارفع البيانات الموجودة على هذا الجهاز للسحابة</label><button class="btn">تأكيد</button></form><p class="lm" id="bmsg"></p></div>`);
  $('#bf').onsubmit=async e=>{e.preventDefault();$('#bmsg').textContent='جارٍ الإعداد...';try{const b=writeBatch(db);b.set(doc(db,'users',u.uid),{email:u.email,name:$('#bn').value.trim(),role:'admin',active:true,rd:true,ed:true,perms:{},created:serverTimestamp()});b.set(doc(db,'meta','init'),{by:u.uid,at:serverTimestamp()});await b.commit();window._seed=document.querySelector('input[name=bm]:checked').value;onUser(u)}catch(er){$('#bmsg').textContent='فشل الإعداد: '+(er.message||er)}}}
-async function onUser(u){ov('<div class="lg"><p style="text-align:center">جارٍ التحميل...</p></div>');
+async function onUser(u){ov('<div class="lg"><p style="text-align:center">جارٍ التحميل...</p></div>');setMeState('loading');
+ const slow=setTimeout(()=>{if(window.ME_STATE&&window.ME_STATE.status==='loading')setMeState('slow')},8000);
  try{const ps=await getDoc(doc(db,'users',u.uid));
-  if(!ps.exists()){const mi=await getDoc(doc(db,'meta','init'));if(!mi.exists()){showBootstrap(u);return}showBlocked('حسابك لسه ما اتفعّلش. كلّم مدير النظام.');return}
-  const p=ps.data();if(p.active===false){showBlocked('تم إيقاف حسابك. كلّم مدير النظام.');return}
-  ME={uid:u.uid,email:u.email,...p};window.ME=ME;try{window.dispatchEvent(new Event('me-ready'))}catch(e){}if(p.role==='employee'){teardown();showSelf();return}startSync()}
- catch(e){showBlocked('تعذر الاتصال بقاعدة البيانات: '+(e.message||e))}}
+  if(!ps.exists()){setMeState('missing');const mi=await getDoc(doc(db,'meta','init'));if(!mi.exists()){showBootstrap(u);return}showBlocked('حسابك لسه ما اتفعّلش. كلّم مدير النظام.');return}
+  const p=ps.data();if(p.active===false){setMeState('inactive');showBlocked('تم إيقاف حسابك. كلّم مدير النظام.');return}
+  ME={uid:u.uid,email:u.email,...p};window.ME=ME;try{window.dispatchEvent(new Event('me-ready'))}catch(e){}if(p.role==='employee'){teardown();setMeState('ready');showSelf();return}startSync();setMeState('ready')}
+ catch(e){setMeState((e&&e.code)==='permission-denied'?'denied':'error',(e&&(e.code||e.message))||'read-failed');showBlocked('تعذر الاتصال بقاعدة البيانات: '+(e.message||e))}
+ finally{clearTimeout(slow)}}
 window.fbLogout=()=>signOut(auth);
 
 /* عدّاد الاستخدام (من هذا الجهاز) */
@@ -83,7 +85,10 @@ const uW=n=>{try{window.hrUse&&hrUse.w(n)}catch(e){}},uD=n=>{try{window.hrUse&&h
 window.hrStoreBytes=()=>{try{const te=new TextEncoder();let b=0,n=0;KEYS.forEach(k=>Object.values(SNAP[k]||{}).forEach(j=>{b+=te.encode(j).length+60;n++}));b+=te.encode(SNAP.__s||'').length;
  const seen=new Set(),walk=o=>{if(!o||typeof o!=='object')return;if(o.fid&&o.size&&!seen.has(o.fid)){seen.add(o.fid);b+=+o.size;return}Object.values(o).forEach(walk)};walk(APPX().D());return b}catch(e){return 0}};
 /* ---------- المزامنة ---------- */
-function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=false;window.ME=null}
+function teardown(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];ready=false}
+/* حالة بيانات الحساب: عشان الأقسام تقول السبب الحقيقي بدل ما تخمّن. مفيش null لـ window.ME هنا — كان بيتمسح بعد ما يتحمّل فورًا */
+function setMeState(status,code){try{const u=auth&&auth.currentUser;window.ME_STATE={status:status,code:code||'',uid:(ME&&ME.uid)||(u&&u.uid)||'',email:(ME&&ME.email)||(u&&u.email)||'',at:Date.now()};window.dispatchEvent(new Event('me-state'))}catch(e){}}
+window.reloadProfile=function(){try{const u=auth&&auth.currentUser;if(!u){setMeState('noauth');showLogin();return}onUser(u)}catch(e){}};
 function startSync(){teardown();SNAP={};KEYS.forEach(k=>SNAP[k]={});SNAP.__s='';APPX().setD(emptyD());rdErr='';
  let pend=KEYS.length+1;const done=()=>{if(--pend===0)ready0()};
  const rerr=er=>{const c=(er&&(er.code||er.message))||'read-failed';if(!rdErr)rdErr=c};
