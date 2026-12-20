@@ -177,6 +177,7 @@ const MASTER_FIELDS=[
  ['nid','الرقم القومي',['رقم معرف الشخصيه','الرقم القومي','رقم البطاقه','رقم قومي','الرقم القومى']],
  ['nat','الجنسية',['الجنسيه','الجنسية','جنسيه']],
  ['nidIssue','تاريخ إصدار البطاقة',['تاريخ اصدار البطاقه','تاريخ الاصدار','اصدار البطاقه','تاريخ البطاقه']],
+ ['nidPlace','جهة إصدار البطاقة',['جهه اصدار البطاقه','جهة الاصدار','جهه الاصدار','مصدر البطاقه']],
  ['insno','الرقم التأميني',['الرقم التاميني','رقم التامين','الرقم التامينى']],
  ['deptRaw','القسم / الإدارة',['اسم الاداره','الاداره','القسم','اسم القسم','الاداره التابع لها','الاداره او القسم']],
  ['title','الوظيفة',['الوظيفه بالشركه','الوظيفه','المسمي الوظيفي','الوظيفه الحاليه']],
@@ -443,7 +444,7 @@ HRIMP.build=function(masterRows,payRows){
   const e={
    id:(typeof uid==='function'?uid():('e'+Math.random().toString(36).slice(2,9))),
    code:(p&&p.code)||(m&&m.fp)||'', fp:(m&&m.fp)||(p&&p.code)||'',
-   name:txt((p&&p.name)||(m&&m.name)||''), nid:(m&&m.nid)||'', nat:(m&&m.nat)||'', nidIssue:(m&&m.nidIssue)||'', insno:(m&&m.insno)||'',
+   name:txt((p&&p.name)||(m&&m.name)||''), nid:(m&&m.nid)||'', nat:(m&&m.nat)||'', nidIssue:(m&&m.nidIssue)||'', nidPlace:(m&&m.nidPlace)||'', insno:(m&&m.insno)||'',
    dept:finalDept, title:title, mgr:'', type:'', shift:'', pol:'', proj:'',
    birth:(m&&m.birth)||'', prevYears:0, disab:'لا',
    start:(p&&p.start)||(m&&m.start)||'', end:'',

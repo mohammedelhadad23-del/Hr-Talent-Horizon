@@ -16,6 +16,8 @@ const TODAYV=()=>GLB('today',new Date().toISOString().slice(0,10));
 const LTODAY=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const WDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WDAY=d=>{const s=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));if(!s)return '';const x=new Date(+s[1],+s[2]-1,+s[3]);return WDAYS[x.getDay()]||''};
+/* معامل أجر الاشتراك: إعداد لكل نموذج، والافتراضي 1.30 */
+const DIV=()=>{const d=+((TS.cur||{}).div);return d>1?d:1.3};
 const PYM0=()=>GLB('pym0',null)&&GLB('pym0',null)();
 const CURV=()=>GLB('cur','');
 const RENDER=()=>{try{window.render()}catch(e){}};
@@ -25,13 +27,13 @@ const birthOf=nid=>{const s=String(nid||'').replace(/\D/g,'');if(s.length!==14)r
 
 /* ===== حقول الموظف المتاحة للقوالب ===== */
 const FIELDS=[
- ['name','الاسم'],['nid','الرقم القومي'],['nat','الجنسية'],['nidIssue','تاريخ إصدار البطاقة'],['insno','الرقم التأميني'],['code','الرقم الوظيفي'],['fp','رقم البصمة'],
+ ['name','الاسم'],['nid','الرقم القومي'],['nat','الجنسية'],['nidIssue','تاريخ إصدار البطاقة'],['nidPlace','جهة إصدار البطاقة'],['insno','الرقم التأميني'],['code','الرقم الوظيفي'],['fp','رقم البصمة'],
  ['title','الوظيفة'],['dept','القسم'],['mgr','المدير المباشر'],['type','نوع العقد'],
  ['start','تاريخ المباشرة'],['end','نهاية العقد'],['birth','تاريخ الميلاد'],['phone','رقم التليفون'],['addr','العنوان'],
  ['basic','الأساسي'],['ins','الأجر التأميني'],['allow','البدلات'],['incent','الحافز'],['trans','بدل الانتقال'],
  ['gross','الأجر الشامل'],['ot','قيمة الإضافي'],['share','حصة العامل في التأمينات'],['tax','ضريبة كسب العمل'],
  ['udv','خصم الغياب بإذن'],['ndv','خصم الغياب بدون إذن'],['med','استقطاع التأمين الطبي'],['fam','استقطاع تأمين الأسرة'],
- ['pen','الجزاءات'],['loan','قسط السلفة'],['ded','إجمالي الاستقطاعات'],['net','الصافي'],
+ ['pen','الجزاءات'],['loan','قسط السلفة'],['ded','إجمالي الاستقطاعات'],['net','الصافي'],['subWage','أجر الاشتراك (الصافي ÷ المعامل)'],['subAllow','البدلات (الصافي − أجر الاشتراك)'],
  ['co','اسم الشركة'],['today','تاريخ اليوم'],['oday','اليوم (اسم اليوم)'],['mo','شهر المرتب (YYYY-MM)'],['moAr','شهر المرتب بالعربي']
 ];
 const FLABEL={};FIELDS.forEach(f=>FLABEL[f[0]]=f[1]);
@@ -81,13 +83,16 @@ addAlias('net',['الصافي','صافي المرتب','الراتب الصاف�
 addAlias('co',['اسم الشركه','الشركه','co','company']);
 // بيانات الشركة من سجل الشركة المختار (آخر تعريف يفوز على alias الاسم القديم)
 addAlias('co_name',['اسم الشركة','الشركة','اسم المنشأة','company','company name']);
-addAlias('co_own',['اسم صاحب العمل','صاحب العمل','المدير المسؤول','اسم المدير','owner','employer']);
+addAlias('co_own',['اسم صاحب العمل أو المدير المسؤول','اسم صاحب العمل','صاحب العمل','المدير المسؤول','اسم المدير','owner','employer']);
 addAlias('co_cr',['السجل التجاري','رقم السجل التجاري','سجل تجاري','commercial register']);
 addAlias('co_addr',['عنوان الشركة','عنوان المنشأة','address']);
 addAlias('today',['تاريخ اليوم','التاريخ','today','date']);
 addAlias('oday',['اليوم','اسم اليوم','يوم الاسبوع','weekday']);
 addAlias('nat',['الجنسية','جنسية','nationality']);
 addAlias('nidIssue',['تاريخ البطاقة','تاريخ إصدار البطاقة','تاريخ اصدار البطاقة','اصدار البطاقة']);
+addAlias('nidPlace',['جهة إصدار البطاقة','جهة الاصدار','جهه الاصدار','مصدر البطاقة']);
+addAlias('subWage',['أجر الاشتراك','اجر الاشتراك','أجر التأمين المحسوب','الراتب التأميني المحسوب']);
+addAlias('subAllow',['البدلات المحسوبة','بدلات محسوبة']);
 addAlias('net',['الاجر الصافي','الأجر الصافي','اجر صافي']);
 addAlias('mo',['الشهر','شهر المرتب','mo']);
 addAlias('moAr',['الشهر بالعربي','اسم الشهر','moar']);
@@ -96,7 +101,7 @@ function autoSrc(ph){const n=NORM(ph);if(ALIAS[n])return ALIAS[n];const hit=FIEL
 /* ===== قيم المستند ===== */
 function values(e,mo,ar){
  const D=DD(),o={},N=n=>NUM(n,ar);
- o.name=e.name||'';o.nid=e.nid||'';o.nat=e.nat||'';o.nidIssue=DT(e.nidIssue);o.insno=e.insno||'';o.code=e.code||'';o.fp=e.fp||'';
+ o.name=e.name||'';o.nid=e.nid||'';o.nat=e.nat||'';o.nidIssue=DT(e.nidIssue);o.nidPlace=e.nidPlace||'';o.insno=e.insno||'';o.code=e.code||'';o.fp=e.fp||'';
  o.title=e.title||'';o.dept=e.dept||'';o.mgr=e.mgr||'';o.type=e.type||'';
  o.start=DT(e.start);
  const sd=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(e.start||''));o.sday=sd?sd[3]:'';o.smon=sd?sd[2]:'';o.syr=sd?sd[1].slice(2):'';o.end=DT(e.end);o.birth=DT(e.birth||birthOf(e.nid));o.phone=e.phone||'';o.addr=e.addr||'';
@@ -106,6 +111,10 @@ function values(e,mo,ar){
  o.gross=N(p.gross!=null?p.gross:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
  o.ot=N(p.ot);o.share=N(p.share);o.tax=N(p.tax);o.udv=N(p.udv);o.ndv=N(p.ndv);
  o.pen=N(p.pen);o.ded=N(p.ded);o.net=N(p.net!=null?p.net:(+e.ins||0)+(+e.allow||0)+(+e.incent||0));
+ /* أجر الاشتراك = الصافي ÷ معامل النموذج (افتراضي 1.30)، والبدلات = الباقي — الاتنين بيرجعوا للصافي بالظبط */
+ const _netRaw=(p.net!=null?+p.net:((+e.ins||0)+(+e.allow||0)+(+e.incent||0)));
+ const _sub=Math.round(_netRaw/DIV());
+ o.subWage=N(_sub);o.subAllow=N(Math.round(_netRaw)-_sub);
  o.co=(D.decLH&&D.decLH.company)||'';const _td=(TS.docDate||LTODAY());o.today=DT(_td);o.oday=WDAY(_td);o.mo=mo||'';o.moAr=MOAR(mo);
  return o;
 }
@@ -320,7 +329,8 @@ function vMap(){
  let h=`<div class="top"><h2>📄 ${E(d.n)}</h2><div class="noprint"><button class="btn g" onclick="tplCancel()">إلغاء</button></div></div>`;
  h+=`<div class="box"><h3>اسم النموذج في القائمة</h3><label>الاسم<input id="tpn" value="${E(d.n)}"></label>
  <label>نوع المستند<select onchange="_ts.draft.dt=this.value">${DTYPES.map(x=>`<option value="${x[0]}" ${(d.dt||'other')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
- <label>شكل الأرقام<select onchange="tplNum(this.value)"><option value="0" ${d.nm?'':'selected'}>9,020</option><option value="1" ${d.nm?'selected':''}>٩٬٠٢٠</option></select></label></div>`;
+ <label>شكل الأرقام<select onchange="tplNum(this.value)"><option value="0" ${d.nm?'':'selected'}>9,020</option><option value="1" ${d.nm?'selected':''}>٩٬٠٢٠</option></select></label></div>
+ <label>معامل أجر الاشتراك<input type="number" step="0.01" min="1" value="${E((+d.div>1?+d.div:1.3))}" onchange="_ts.draft.div=+this.value||1.3" style="max-width:90px"></label></div>`;
  if(!(d.f||[]).length){
   h+=`<div class="al" style="color:var(--bad)">القالب مافيهوش علامات <b>{{...}}</b>، فمفيش حاجة تتملا. افتح الملف في Word أو Excel وحط مكان كل بيان علامة زي <b>{{الاسم}}</b> و<b>{{الرقم القومي}}</b> و<b>{{الصافي}}</b>، وبعدين ارفعه تاني.</div>`+helpBox();
  }else{
@@ -463,7 +473,7 @@ window.tplSave=async()=>{
  if(d.k!=='page'&&!(d.f||[]).length){alert('القالب مافيهوش علامات، مش هينفع يتملا');return}
  if(d.k==='page'&&!(d.pos||[]).length){alert('حدد مكان خانة واحدة على الأقل على الصفحة');return}
  TS.busy='جارٍ حفظ النموذج...';RENDER();
- const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,dt:(d.dt||'other'),nm:(+d.nm||0),or:d.or||'p',f:d.f||[],pos:d.pos||[],tbl:d.tbl||null,cst:d.cst||{},fx:d.fx||{},pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
+ const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,dt:(d.dt||'other'),nm:(+d.nm||0),or:d.or||'p',div:(+d.div>1?+d.div:1.3),f:d.f||[],pos:d.pos||[],tbl:d.tbl||null,cst:d.cst||{},fx:d.fx||{},pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
  try{
   const r=await window.TPLIO.put(t);
   if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحفظ');
@@ -545,6 +555,7 @@ function vGen(){
   ${coPart}
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
    <label>تاريخ العقد<input type="date" id="tpd" value="${E(TS.docDate||LTODAY())}" onchange="tplDate(this.value)"></label>
+   <label>معامل أجر الاشتراك<input type="number" step="0.01" min="1" value="${E(DIV())}" onchange="tplDiv(this.value)" style="max-width:90px"></label>
    <span class="mut">${E(WDAY(TS.docDate||LTODAY()))} — مكان {{التاريخ}} و{{اليوم}}</span>
   </div>
   ${TS.msg?`<p class="mut" style="color:var(--acc2)">${E(TS.msg)}</p>`:''}</div>`;
@@ -566,6 +577,10 @@ const coObj=()=>(TS.cos||[]).find(c=>c.id===TS.coSel)||null;
 window.tplCo=v=>{TS.coSel=v;TS.coDraft=null;TS.coDraftFor=null;TS.out=null;vGen()};
 window.tplCoF=(k,v)=>{TS.coDraft=TS.coDraft||{};TS.coDraft[k]=v};
 window.tplDate=v=>{TS.docDate=v||LTODAY();TS.out=null;vGen()};
+window.tplDiv=async v=>{const t=TS.cur;if(!t)return;const d=+v>1?+v:1.3;t.div=d;
+ try{const r=await window.TPLIO.put(t);TS.msg=(r&&r.ok)?'اتحفظ معامل أجر الاشتراك مع النموذج.':'المعامل اتطبق على المستند ده، بس مش قادر أحفظه مع النموذج (محتاج صلاحية تعديل الإعدادات).'}
+ catch(e){TS.msg='المعامل اتطبق على المستند ده، بس مش قادر أحفظه مع النموذج.'}
+ TS.out=null;vGen();};
 /* حفظ الشركة من شاشة العقد — نفس سجل «الشركات» بالظبط، مفيش سجل تاني */
 window.tplCoSaveInline=async nw=>{
  const d=TS.coDraft||{},n=String(d.n||'').trim();
