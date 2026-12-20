@@ -277,6 +277,7 @@ function helpBox(){
  <p class="mut">أي علامة تانية مالهاش مصدر، البرنامج يسيبها فاضية. القيم المالية بتتحسب من ملف الموظف ولائحة المرتبات لشهر المرتب اللي تختاره.</p></details>`;
 }
 function tplV(){
+ if(window.ME)TS.accTries=0;
  if(TS.items===null){if(!TS.busy)listLoad();$('#main').innerHTML='<div class="box"><p class="mut">جارٍ تحميل النماذج...</p></div>';return}
  if(TS.view==='map')return vMap();
  if(TS.view==='place')return vPlace();
@@ -295,7 +296,18 @@ async function listLoad(){
  await coLoad();
  if(CURV()==='tpl'&&document.getElementById('main'))RENDER();
 }
+/* شاشة انتظار بيانات الحساب: بتحاول تاني، وبعد شوية بتقول الحقيقة بدل ما تقول «مفيش صلاحية» */
+function waitAcc(){
+ const n=(TS.accTries=(TS.accTries||0)+1);
+ if(n<=15){
+  $('#main').innerHTML='<div class="box"><p class="mut">جارٍ تحميل بيانات حسابك…</p></div>';
+  setTimeout(()=>{if(CURV()==='tpl')RENDER()},400);
+  return;
+ }
+ $('#main').innerHTML='<div class="box"><h2>مفيش بيانات لحسابك</h2><p class="mut">التطبيق مش لاقي حسابك على السيرفر، عشان كده مش بيقدر يحدد صلاحياتك. اقفل التطبيق وافتحه تاني، ولو فضلت المشكلة سجّل خروج ودخول.</p><button class="btn" onclick="_ts.accTries=0;render()">إعادة المحاولة</button></div>';
+}
 function vList(){
+ if(!window.ME)return waitAcc();
  const items=TS.items||[],can=canManage();
  let h=`<div class="top"><h2>📄 نماذج العمل</h2><div class="noprint"><button class="btn g" onclick="tplGoCo()">🏢 الشركات</button></div></div>`;
  if(TS.busy)h+=`<div class="al">${E(TS.busy)}</div>`;
@@ -640,6 +652,7 @@ window.tplCoDel=async id=>{
  }catch(e){alert('تعذر الحذف: '+(e&&(e.code||e.message)||e))}
 };
 function vCo(){
+ if(!window.ME)return waitAcc();
  const items=TS.cos||[],d=TS.coDraft||null,can=canManage();
  let h=`<div class="top"><h2>🏢 شركات المستندات</h2><div class="noprint"><button class="btn g" onclick="tplBack()">رجوع للنماذج</button></div></div>`;
  h+=`<div class="box"><p class="mut">بيانات الشركة اللي بتتكتب في عقد العمل. تكتبها مرة واحدة هنا؛ ولو بتكتب عقود لأكتر من شركة، ضيف كل شركة واختارها وقت إنشاء العقد. العلامات في قالب Word: ${COF.map(f=>`<code>{{${f[1]}}}</code>`).join(' ')}</p>`;
