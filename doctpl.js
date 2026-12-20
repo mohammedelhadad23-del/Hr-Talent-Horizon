@@ -212,6 +212,24 @@ function xlDigitGroups(cells,S){
  const DG={insno:'a_ins',nid:'a_nid',phone:'a_phone'};
  return Object.keys(rows).map(r=>{const g=rows[r];const key=autoSrc(g.label);return{row:+r,label:g.label,key:DG[key]||key,cells:g.cells.map(d=>({ref:d.c.ref,k:d.k}))}}).filter(g=>g.cells.length);
 }
+/* فحص خانات الأرقام قبل التصدير: ناقص / أطول من الخانات / فيها حروف */
+const DGNUM={nid:1,insno:1,a_nid:1,a_ins:1,phone:1};
+const DGREQ={nid:1,insno:1,a_nid:1,a_ins:1};
+function dgIssues(t,vals){
+ const out=[];
+ ((t&&t.dg)||[]).forEach(g=>{
+  if(!g||!g.key)return;
+  const val=String((vals&&vals[g.key]!=null)?vals[g.key]:'').trim();
+  const count=+g.count||0,label=FLABEL[g.key]||g.key,num=!!DGNUM[g.key];
+  if(!val){if(DGREQ[g.key])out.push({sev:'error',kind:'missing',key:g.key,label:label,row:g.row,count:count});return}
+  if(num&&!/^[0-9]+$/.test(val))out.push({sev:'error',kind:'format',key:g.key,label:label,row:g.row,count:count,val:val});
+  else if(count&&val.length>count)out.push({sev:num?'error':'warn',kind:'long',key:g.key,label:label,row:g.row,count:count,val:val});
+ });
+ return out;
+}
+const dgMsg=d=>d.kind==='missing'?('«'+d.label+'» فاضي — اكتبه في بيانات المفوض (أو اختار مصدره من جدول الخانات) قبل التصدير')
+ :d.kind==='format'?('«'+d.label+'» فيه حروف أو رموز مش أرقام — خانات النموذج أرقام بس')
+ :('«'+d.label+'» أطول من خانات النموذج: '+String(d.val||'').length+' في '+d.count+' خانة');
 async function xlsxScanRaw(u){
  const z=await JSZip.loadAsync(dataURLtoU8(u)),ph=[],digits=[];
  const ss=z.file('xl/sharedStrings.xml');
@@ -225,7 +243,7 @@ async function xlsxScanRaw(u){
  return {ph:ph,digits:digits};
 }
 async function xlsxFillRaw(u,map,vals,dg){
- const z=await JSZip.loadAsync(dataURLtoU8(u));
+ const z=await JSZip.loadAsync(dataURLtoU8(u)),warns=[];
  const ss=z.file('xl/sharedStrings.xml');
  const S=ss?xlShared(await ss.async('string')):[];
  let changed=0,touchedFormula=false;
@@ -249,8 +267,14 @@ async function xlsxFillRaw(u,map,vals,dg){
    const key=(pick&&pick.key)||g.key;
    if(!key)return;
    const val=String((vals&&vals[key]!=null)?vals[key]:'').trim();
-   if(!val)return;
-   g.cells.forEach(d=>{plan[d.ref]=(val.length>=d.k)?val[val.length-d.k]:''});
+   const maxK=g.cells.reduce((m,d)=>d.k>m?d.k:m,0);
+   /* القيمة أطول من الخانات: خطأ ظاهر لأرقام القومي/التأميني، وتحذير ظاهر لباقي النصوص */
+   if(val&&maxK&&val.length>maxK){
+    const msg=(FLABEL[key]||key)+' أطول من خانات النموذج: '+val.length+' في '+maxK+' خانة';
+    if(DGNUM[key])throw new Error(msg+'. عدّل القيمة قبل التصدير.');
+    warns.push({sev:'warn',kind:'long',key:key,label:(FLABEL[key]||key),row:g.row,count:maxK,val:val});
+   }
+   g.cells.forEach(d=>{plan[d.ref]=(val&&val.length>=d.k)?val[val.length-d.k]:''});
   });
   if(Object.keys(plan).length)touchedFormula=true;
   x=x.replace(XCELL,(m,attrStr,body)=>{
@@ -279,7 +303,7 @@ async function xlsxFillRaw(u,map,vals,dg){
   const wr=z.file('xl/_rels/workbook.xml.rels');
   if(wr){let s=await wr.async('string');s=s.replace(/<Relationship[^>]*calcChain\.xml[^>]*\/>/g,'');z.file('xl/_rels/workbook.xml.rels',s,{createFolders:false})}
  }
- return await z.generateAsync({type:'uint8array',compression:'DEFLATE'});
+ return {bytes:await z.generateAsync({type:'uint8array',compression:'DEFLATE'}),warnings:warns};
 }
 /* ===== PDF / صور: تحويل الصفحات لصور ===== */
 function loadPdfJs(){
@@ -870,13 +894,18 @@ window.tplGen=async()=>{
   }else if(t.k==='xlsx'){
    const e=all.find(x=>x.id===TS.emp);if(!e)throw new Error('اختار موظف');
    if(typeof JSZip==='undefined')throw new Error('مكتبة Excel مش محمولة، اتأكد من الاتصال بالإنترنت');
-   const bytes=await xlsxFillRaw(t.data,mapValues(t,e,mo,coObj()),fieldValues(t,e,mo,coObj()),t.dg||[]);
+   const vv=fieldValues(t,e,mo,coObj());
+   const bad=dgIssues(t,vv).filter(x=>x.sev==='error');
+   if(bad.length)throw new Error(bad.map(dgMsg).join(' · '));
+   const res=await xlsxFillRaw(t.data,mapValues(t,e,mo,coObj()),vv,t.dg||[]);
+   const bytes=res.bytes;
+   const warns=(res.warnings||[]).map(dgMsg).join(' · ');
    const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
    const wb=XLSX.read(bytes,{type:'array'});
    let prev='';
    wb.SheetNames.forEach(n=>{const ws=wb.Sheets[n],aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
     prev+=`<h4 style="margin:10px 0 4px">${E(n)}</h4><div class="tw"><table>${aoa.slice(0,40).map(r=>`<tr>${r.slice(0,14).map(c=>`<td>${E(typeof c==='number'?NUM(c):c)}</td>`).join('')}</tr>`).join('')}</table></div>`});
-   TS.out={html:`<div class="box"><div class="top"><h3>المستند — ${E(e.name)}</h3><span class="noprint"><button class="btn s" onclick="tplDl()">⬇ تحميل Excel</button><button class="btn s g" onclick="tplPrint()">🖨 طباعة / PDF</button></span></div>${prev}</div>`,blob,fn:safeName(t.n+' - '+e.name)+'.xlsx',print:prev};
+   TS.out={html:`<div class="box"><div class="top"><h3>المستند — ${E(e.name)}</h3><span class="noprint"><button class="btn s" onclick="tplDl()">⬇ تحميل Excel</button><button class="btn s g" onclick="tplPrint()">🖨 طباعة / PDF</button></span></div>${warns?`<div class="al" style="color:var(--warn)">${E(warns)}</div>`:''}${prev}</div>`,blob,fn:safeName(t.n+' - '+e.name)+'.xlsx',print:prev};
   }else{
    const multi=!!(t.tbl&&t.tbl.cols&&t.tbl.cols.length);
    let sel=multi?(TS.sel||[]):[TS.emp];
