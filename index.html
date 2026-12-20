@@ -880,15 +880,15 @@ $('#main').innerHTML=`<div class="top"><h2>ملف العامل: ${esc(e.name)}</
 window.startApp=()=>{nav();render()};if(!window.FB_ON)startApp();
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<script src="extras.js?v=2.25.1"></script><script src="analytics.js?v=2.25.1"></script><script src="checkin.js?v=2.25.1"></script><script src="device.js?v=2.25.1"></script><script src="zkdev.js?v=2.25.1"></script><script src="memo.js?v=2.25.1"></script>
-<script type="module" src="cloud.js?v=2.25.1"></script>
+<script src="extras.js?v=2.28.0"></script><script src="analytics.js?v=2.28.0"></script><script src="checkin.js?v=2.28.0"></script><script src="device.js?v=2.28.0"></script><script src="zkdev.js?v=2.28.0"></script><script src="memo.js?v=2.28.0"></script>
+<script type="module" src="cloud.js?v=2.28.0"></script>
 <script>
-/* v2.25.1 — قسم النماذج (doctpl.js مدمج) */
+/* v2.28.0 — قسم النماذج (doctpl.js مدمج) */
 /* HR Talent Horizon v2.24.0 — قسم النماذج (doctpl.js)
    - ترفع قالبك مرة واحدة (Word أو Excel فيه علامات {{الاسم}}، أو PDF/صورة وتحدد الخانات بالماوس).
    - تختار الموظف (والشهر لو المستند فيه قيم مرتب) والبرنامج يملا بياناته من ملف الموظف والمرتبات.
    - المخرج: مستند جاهز للطباعة أو PDF، وملف Word/Excel بنفس تنسيق القالب الأصلي.
-   - التخزين في settings/tpl_<id> و settings/tpl_<id>_d<i> — من غير أي تعديل في قواعد Firestore،
+   - التخزين في hr_tpl/<id> و hr_tpl/<id>/d/<i> — مجموعة مقصورة على موديول payroll في القواعد.
      ومن غير أي كتابة في سجلات الموظفين أو المرتبات. */
 (function(){
 'use strict';
@@ -920,6 +920,10 @@ const FLABEL={};FIELDS.forEach(f=>FLABEL[f[0]]=f[1]);
 const CFIELDS=[['c_name','اسم المنشأة'],['c_office','مكتب التأمين'],['c_regno','رقم المنشأة'],['c_sector','قطاع المنشأة'],
  ['c_tax','رقم التسجيل الضريبي'],['c_cr','رقم السجل التجاري'],['c_cru','رقم السجل التجاري الموحد'],['c_phone','تليفون المنشأة'],
  ['a_name','مقدم الطلب'],['a_role','صفة مقدم الطلب'],['a_ins','الرقم التأميني لمقدم الطلب'],['a_nid','الرقم القومي لمقدم الطلب']];
+const COF=[['co_name','اسم الشركة','n'],['co_own','اسم صاحب العمل أو المدير المسؤول','own'],['co_cr','السجل التجاري','cr'],['co_addr','عنوان الشركة','addr']];
+const DTYPES=[['contract','عقد عمل'],['s2','استمارة س2'],['s6','استمارة س6'],['s1','استمارة س1'],['pay','مفردات المرتب'],['other','مستند آخر']];
+const DLABEL={};DTYPES.forEach(d=>DLABEL[d[0]]=d[1]);
+COF.forEach(f=>FLABEL[f[0]]=f[1]);
 const DFIELDS=[['dday','يوم التحرير'],['dmon','شهر التحرير'],['dyr','سنة التحرير (رقمين)'],['dfull','تاريخ التحرير كامل']];
 const SDFIELDS=[['sday','يوم الالتحاق'],['smon','شهر الالتحاق'],['syr','سنة الالتحاق (رقمين)']];
 CFIELDS.concat(DFIELDS).concat(SDFIELDS).forEach(f=>FLABEL[f[0]]=f[1]);
@@ -957,6 +961,11 @@ addAlias('loan',['السلفه','قسط السلفه','loan']);
 addAlias('ded',['اجمالي الاستقطاعات','الاستقطاعات','ded']);
 addAlias('net',['الصافي','صافي المرتب','الراتب الصافي','net']);
 addAlias('co',['اسم الشركه','الشركه','co','company']);
+// بيانات الشركة من سجل الشركة المختار (آخر تعريف يفوز على alias الاسم القديم)
+addAlias('co_name',['اسم الشركة','الشركة','اسم المنشأة','company','company name']);
+addAlias('co_own',['اسم صاحب العمل','صاحب العمل','المدير المسؤول','اسم المدير','owner','employer']);
+addAlias('co_cr',['السجل التجاري','رقم السجل التجاري','سجل تجاري','commercial register']);
+addAlias('co_addr',['عنوان الشركة','عنوان المنشأة','address']);
 addAlias('today',['تاريخ اليوم','التاريخ','today','date']);
 addAlias('mo',['الشهر','شهر المرتب','mo']);
 addAlias('moAr',['الشهر بالعربي','اسم الشهر','moar']);
@@ -986,9 +995,12 @@ function pageValues(tpl,e,mo,dt){
  v.dday=D;v.dmon=M;v.dyr=Y;v.dfull=(D&&M&&Y)?(D+'/'+M+'/'+Y):'';
  return v;
 }
-function mapValues(tpl,e,mo){
+function mapValues(tpl,e,mo,co){
  const v=values(e,mo,tpl&&tpl.nm===1),out={};
+ COF.forEach(f=>{const cv=(co&&co[f[2]]!=null)?String(co[f[2]]):'';v[f[0]]=(cv||(f[0]==='co_name'?(v.co||''):''))});
+ const fx=(tpl&&tpl.fx)||{};
  (tpl.f||[]).forEach(f=>{
+  if(f.s==='fixed'){out[f.p]=fx[f.p]!=null?String(fx[f.p]):'';return}
   if(f.s==='const'){out[f.p]=f.c||'';return}
   if(f.s==='none'||!f.s){out[f.p]='';return}
   out[f.p]=v[f.s]!=null?String(v[f.s]):'';
@@ -1096,14 +1108,18 @@ const PRESET_S2={
  cst:{c_name:'',c_office:'',c_regno:'',c_sector:'',c_tax:'',c_cr:'',c_cru:'',c_phone:'',a_name:'',a_role:'',a_ins:'',a_nid:''}
 };
 /* ===== الحالة والواجهة ===== */
-const TS=window._ts={view:'list',items:null,err:'',busy:'',draft:null,cur:null,emp:'',mo:'',out:null,add:null,pg:0,msg:''};
+const TS=window._ts={view:'list',items:null,cos:null,err:'',busy:'',draft:null,cur:null,emp:'',mo:'',out:null,add:null,pg:0,msg:'',coSel:'',coDraft:null,fxDraft:null};
 const $=s=>document.querySelector(s);
 const canManage=()=>{const M=window.ME;return !!M&&(M.role==='admin'||M.ed===true)};
-const optSrc=s=>`<option value="">— فاضي —</option>`+FIELDS.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')+`<option value="const" ${s==='const'?'selected':''}>نص ثابت أكتبه أنا</option>`;
+const optSrc=s=>`<option value="">— فاضي —</option>`+FIELDS.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')
+ +`<optgroup label="بيانات الشركة">`+COF.map(f=>`<option value="${f[0]}" ${s===f[0]?'selected':''}>${f[1]}</option>`).join('')+`</optgroup>`
+ +`<option value="fixed" ${s==='fixed'?'selected':''}>بيانات ثابتة (بتتكتب مرة واحدة وتتحفظ مع النموذج)</option>`
+ +`<option value="const" ${s==='const'?'selected':''}>نص ثابت لهذا المستند بس</option>`;
 function helpBox(){
  return `<details class="box"><summary style="cursor:pointer;font-weight:700">العلامات اللي تقدر تحطها في قالب Word أو Excel (اضغط للعرض)</summary>
  <p class="mut">اكتبها في القالب بالشكل ده بالظبط: <b>{{الاسم}}</b> — والبرنامج يستبدلها ببيانات الموظف. أهمها:</p>
  <div class="tw"><table><tr><th>العلامة</th><th>البيان</th></tr>${FIELDS.map(f=>`<tr><td><code>{{${f[1]}}}</code></td><td>${f[1]}</td></tr>`).join('')}</table></div>
+ <p class="mut"><b>بيانات الشركة</b> (تتختار وقت الإنشاء من الشركات المحفوظة): ${COF.map(f=>`<code>{{${f[1]}}}</code>`).join(' ')}</p>
  <p class="mut">أي علامة تانية مالهاش مصدر، البرنامج يسيبها فاضية. القيم المالية بتتحسب من ملف الموظف ولائحة المرتبات لشهر المرتب اللي تختاره.</p></details>`;
 }
 function tplV(){
@@ -1111,17 +1127,23 @@ function tplV(){
  if(TS.view==='map')return vMap();
  if(TS.view==='place')return vPlace();
  if(TS.view==='gen')return vGen();
+ if(TS.view==='co')return vCo();
+ if(TS.view==='fx')return vFx();
  return vList();
 }
 window.tplV=tplV;
+async function coLoad(){
+ try{const r=await window.COIO.list();TS.cos=(r&&r.items)||[]}catch(e){TS.cos=[]}
+}
 async function listLoad(){
  try{const r=await window.TPLIO.list();TS.items=(r&&r.items)||[];TS.err=r&&r.ok?'':((r&&r.err)||'')}
  catch(e){TS.items=[];TS.err=(e&&(e.code||e.message))||String(e)}
+ await coLoad();
  if(CURV()==='tpl'&&document.getElementById('main'))RENDER();
 }
 function vList(){
  const items=TS.items||[],can=canManage();
- let h=`<div class="top"><h2>📄 النماذج والمستندات</h2><div class="noprint"><button class="btn g" onclick="go('payroll')">رجوع للمرتبات</button></div></div>`;
+ let h=`<div class="top"><h2>📄 النماذج والمستندات</h2><div class="noprint"><button class="btn g" onclick="go('payroll')">رجوع للمرتبات</button> <button class="btn g" onclick="tplGoCo()">🏢 الشركات</button></div></div>`;
  if(TS.busy)h+=`<div class="al">${E(TS.busy)}</div>`;
  if(TS.err)h+=`<div class="al" style="color:var(--bad)">تعذر تحميل النماذج: ${E(TS.err)}${/permission/i.test(TS.err)?' — حسابك مالوش صلاحية قراءة الإعدادات.':''}</div>`;
  h+=`<div class="box"><h3>إزاي تعمل مستند من قالبك</h3><ol class="mut" style="padding-inline-start:20px;line-height:2">
@@ -1136,9 +1158,9 @@ function vList(){
   </div>
   <p class="mut" style="margin-top:8px">ملف Word/Excel أقصى ١٫٥ ميجا. PDF لحد ٨ صفحات.</p></div>`;
  h+=`<div class="box"><div class="top"><h3>النماذج المحفوظة (${items.length})</h3></div>
- <div class="tw"><table><tr><th>النموذج</th><th>النوع</th><th>الخانات</th><th>آخر تحديث</th><th></th></tr>
- ${items.map(t=>`<tr><td><b>${E(t.n)}</b></td><td>${t.k==='docx'?'Word':t.k==='xlsx'?'Excel':t.k==='page'?'PDF/صورة':E(t.k)}</td><td>${t.k==='page'?((t.pos||[]).length+(t.tbl?' + جدول':'')||0):(t.f||[]).length}</td><td>${E(String(t.at||'').slice(0,10))}</td>
-  <td class="noprint"><button class="btn s" onclick="tplOpen('${t.id}')">إنشاء مستند</button>${can?` <button class="btn s r" onclick="tplDel('${t.id}','${E(t.n).replace(/'/g,'')}')">حذف</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">مفيش نماذج محفوظة بعد. ارفع قالبك من فوق.</td></tr>'}
+ <div class="tw"><table><tr><th>النموذج</th><th>المستند</th><th>الصيغة</th><th>الخانات</th><th>آخر تحديث</th><th></th></tr>
+ ${items.map(t=>`<tr><td><b>${E(t.n)}</b></td><td>${E(DLABEL[t.dt]||'مستند')}</td><td>${t.k==='docx'?'Word':t.k==='xlsx'?'Excel':t.k==='page'?'PDF/صورة':E(t.k)}</td><td>${t.k==='page'?((t.pos||[]).length+(t.tbl?' + جدول':'')||0):(t.f||[]).length}</td><td>${E(String(t.at||'').slice(0,10))}</td>
+  <td class="noprint"><button class="btn s" onclick="tplOpen('${t.id}')">إنشاء مستند</button>${t.k!=='page'?` <button class="btn s g" onclick="tplFxEdit('${t.id}')">البيانات الثابتة</button>`:''}${can?` <button class="btn s r" onclick="tplDel('${t.id}','${E(t.n).replace(/'/g,'')}')">حذف</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">مفيش نماذج محفوظة بعد. ارفع قالبك من فوق.</td></tr>'}
  </table></div></div>`+helpBox();
  $('#main').innerHTML=h;
 }
@@ -1153,7 +1175,7 @@ async function tplPickDoc(inp){
   const u=await readURL(f);let ph=[];
   if(k==='docx'){if(typeof JSZip==='undefined')throw new Error('مكتبة Word مش محملة، اتأكد من الاتصال بالإنترنت');ph=await docxScan(u)}
   else{if(typeof XLSX==='undefined')throw new Error('مكتبة Excel مش محملة');const wb=XLSX.read(String(u).split(',')[1],{type:'base64'});ph=xlsxScan(wb)}
-  TS.draft={k:k,n:f.name.replace(/\.(docx|xlsx)$/i,''),data:u,f:ph.map(p=>({p:p,s:autoSrc(p)})),pos:[],pages:[],nm:0};
+  TS.draft={k:k,n:f.name.replace(/\.(docx|xlsx)$/i,''),data:u,f:ph.map(p=>({p:p,s:autoSrc(p)||'fixed'})),fx:{},pos:[],pages:[],nm:0};
   TS.busy='';TS.view='map';RENDER();
  }catch(e){TS.busy='';alert('تعذر قراءة القالب: '+(e&&e.message||e));vList()}
 }
@@ -1165,7 +1187,7 @@ async function tplPickPage(inp){
   if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){const r=await pdfPageImages(f,8);pages=r.pages;if(r.total>pages.length)alert('النموذج فيه '+r.total+' صفحة — هنستخدم أول '+pages.length+' صفحة.')}
   else if(/^image\//.test(f.type)||/\.(png|jpe?g|webp)$/i.test(f.name))pages=[await imagePage(f)];
   else throw new Error('نوع الملف مش مدعوم');
-  TS.draft={k:'page',n:f.name.replace(/\.[^.]+$/,''),data:'',f:[],pos:[],pages:pages,nm:0};
+  TS.draft={k:'page',dt:'other',n:f.name.replace(/\.[^.]+$/,''),data:'',f:[],pos:[],pages:pages,nm:0};
   TS.busy='';TS.pg=0;TS.view='place';RENDER();
  }catch(e){TS.busy='';alert('تعذر تجهيز النموذج: '+(e&&e.message||e));vList()}
 }
@@ -1174,10 +1196,18 @@ function vMap(){
  const d=TS.draft,miss=(d.f||[]).filter(x=>!x.s).length;
  let h=`<div class="top"><h2>📄 ${E(d.n)}</h2><div class="noprint"><button class="btn g" onclick="tplCancel()">إلغاء</button></div></div>`;
  h+=`<div class="box"><h3>اسم النموذج في القائمة</h3><label>الاسم<input id="tpn" value="${E(d.n)}"></label>
+ <label>نوع المستند<select onchange="_ts.draft.dt=this.value">${DTYPES.map(x=>`<option value="${x[0]}" ${(d.dt||'other')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
  <label>شكل الأرقام<select onchange="tplNum(this.value)"><option value="0" ${d.nm?'':'selected'}>9,020</option><option value="1" ${d.nm?'selected':''}>٩٬٠٢٠</option></select></label></div>`;
  if(!(d.f||[]).length){
   h+=`<div class="al" style="color:var(--bad)">القالب مافيهوش علامات <b>{{...}}</b>، فمفيش حاجة تتملا. افتح الملف في Word أو Excel وحط مكان كل بيان علامة زي <b>{{الاسم}}</b> و<b>{{الرقم القومي}}</b> و<b>{{الصافي}}</b>، وبعدين ارفعه تاني.</div>`+helpBox();
  }else{
+  const fxList=(d.f||[]).filter(x=>x.s==='fixed');
+  d.fx=d.fx||{};
+  if(fxList.length)h+=`<div class="box"><div class="top"><h3>البيانات الثابتة (${fxList.length})</h3></div>
+  <p class="mut">العلامات اللي مش من بيانات الموظف ولا من بيانات الشركة. تكتبها مرة واحدة هنا وتتحفظ مع النموذج، وبتتكرر في كل مستند بتعمله من القالب ده.</p>
+  <div class="tw"><table><tr><th>البيان</th><th>القيمة الثابتة</th></tr>
+  ${fxList.map(x=>`<tr><td><code>{{${E(x.p)}}}</code></td><td><input style="min-width:320px" value="${E((d.fx||{})[x.p]||'')}" oninput="tplFx('${E(x.p).replace(/'/g,'')}',this.value)"></td></tr>`).join('')}
+  </table></div></div>`;
   h+=`<div class="box"><div class="top"><h3>الخانات اللي اتلقت في القالب (${d.f.length})</h3></div>
   <p class="mut">اختار لكل علامة البيان اللي تتملا منه. اللي تسيبه «فاضي» هيطلع فاضي في المستند.</p>
   <div class="tw"><table><tr><th>العلامة في القالب</th><th>تتملا من</th><th>نص ثابت</th></tr>
@@ -1191,6 +1221,7 @@ function vMap(){
 }
 window.tplSrc=(i,v)=>{TS.draft.f[i].s=v;if(v==='const'&&!TS.draft.f[i].c)TS.draft.f[i].c='';vMap()};
 window.tplConst=(i,v)=>{TS.draft.f[i].c=v};
+window.tplFx=(p,v)=>{const d=TS.draft;if(!d)return;d.fx=d.fx||{};d.fx[p]=v};
 window.tplCancel=()=>{TS.draft=null;TS.out=null;TS.view='list';TS.busy='';RENDER()};
 window.tplBack=()=>{TS.cur=null;TS.out=null;TS.view='list';RENDER()};
 /* ===== شاشة تحديد الخانات (PDF/صورة) ===== */
@@ -1200,6 +1231,7 @@ function vPlace(){
  let h=`<div class="top"><h2>📄 ${E(d.n)}</h2><div class="noprint"><button class="btn g" onclick="tplCancel()">إلغاء</button></div></div>`;
  h+=`<div class="box"><h3>اسم النموذج في القائمة</h3><label>الاسم<input id="tpn" value="${E(d.n)}"></label>
  <label>شكل الأرقام<select onchange="tplNum(this.value)"><option value="0" ${d.nm?'':'selected'}>9,020</option><option value="1" ${d.nm?'selected':''}>٩٬٠٢٠</option></select></label>
+ <label>نوع المستند<select onchange="_ts.draft.dt=this.value">${DTYPES.map(x=>`<option value="${x[0]}" ${(d.dt||'other')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
  <label>اتجاه الورقة<select onchange="tplOr(this.value)"><option value="p" ${d.or==='l'?'':'selected'}>طولي A4</option><option value="l" ${d.or==='l'?'selected':''}>عرضي A4</option></select></label>
  ${pg.length>1?`<label>الصفحة<select onchange="tplPg(+this.value)">${pg.map((_,i)=>`<option value="${i}" ${i===TS.pg?'selected':''}>${i+1}</option>`).join('')}</select></label>`:''}</div>`;
  if(false&&pg.length===2)h+=`<div class="box noprint"><h3>نموذج جاهز</h3><p class="mut">لو الصفحتين دول هما «إقرار + نموذج رقم ٢» بتاع التأمينات، اضغط الزرار ده وتلاقي الخانات كلها متحددة مكانها.</p><button class="btn" onclick="tplPreset()">تطبيق إعداد س2 الجاهز</button></div>`;
@@ -1308,7 +1340,7 @@ window.tplSave=async()=>{
  if(d.k!=='page'&&!(d.f||[]).length){alert('القالب مافيهوش علامات، مش هينفع يتملا');return}
  if(d.k==='page'&&!(d.pos||[]).length){alert('حدد مكان خانة واحدة على الأقل على الصفحة');return}
  TS.busy='جارٍ حفظ النموذج...';RENDER();
- const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,nm:(+d.nm||0),or:d.or||'p',f:d.f||[],pos:d.pos||[],tbl:d.tbl||null,cst:d.cst||{},pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
+ const t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:nm,k:d.k,dt:(d.dt||'other'),nm:(+d.nm||0),or:d.or||'p',f:d.f||[],pos:d.pos||[],tbl:d.tbl||null,cst:d.cst||{},fx:d.fx||{},pg:(d.pages||[]).length,data:d.data||'',pages:d.pages||[]};
  try{
   const r=await window.TPLIO.put(t);
   if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحفظ');
@@ -1343,6 +1375,7 @@ function vGen(){
  if(!TS.emp&&emps.length)TS.emp=emps[0].id;
  if(!TS.mo)TS.mo=((PYM0()||String(TODAYV()).slice(0,7)));
  const isPage=t.k==='page',multi=!!(t.tbl&&t.tbl.cols&&t.tbl.cols.length);
+ const usesCo=!isPage&&(t.f||[]).some(x=>/^co_/.test(String(x.s||'')));
  const sel=TS.sel||[];
  if(!TS.dd&&!TS.dm&&!TS.dy){const p=String(TODAYV()).split('-');TS.dy=p[0].slice(2);TS.dm=p[1];TS.dd=p[2]}
  let h=`<div class="top"><h2>📄 ${E(t.n)}</h2><div class="noprint"><button class="btn g" onclick="tplBack()">رجوع للقائمة</button></div></div>`;
@@ -1364,6 +1397,12 @@ function vGen(){
    <label>الموظف<select id="tpe" onchange="tplEmp(this.value)">${emps.map(e=>`<option value="${e.id}" ${TS.emp===e.id?'selected':''}>${E(e.name)}${e.code?' — '+E(e.code):''}</option>`).join('')||'<option value="">مفيش موظفين</option>'}</select></label>`;
  }
  if(!isPage)h+=`<label>شهر المرتب<input type="month" id="tpm" value="${E(TS.mo)}" onchange="tplMo(this.value)"></label>`;
+ if(usesCo){
+  const cos=TS.cos||[];
+  if(TS.cos===null)coLoad().then(()=>{if(CURV()==='tpl')RENDER()});
+  if(!TS.coSel&&cos.length)TS.coSel=cos[0].id;
+  h+=`<label>الشركة<select id="tpco" onchange="tplCo(this.value)">${cos.map(c=>`<option value="${c.id}" ${TS.coSel===c.id?'selected':''}>${E(c.n)}</option>`).join('')||'<option value="">مفيش شركات محفوظة — ضيفها من «الشركات»</option>'}</select></label>`;
+ }
  h+=`</div>`;
  if(isPage){
   h+=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px">
@@ -1376,6 +1415,81 @@ function vGen(){
  h+=`<div style="margin-top:10px"><button class="btn" onclick="tplGen()">إنشاء المستند</button></div>
   <p class="mut" style="margin-top:6px">${isPage?'القيم بتترسم على صفحة النموذج في الأماكن اللي حددتها.':'القيم بتتحط مكان العلامات جوه القالب، والتنسيق زي ما هو في ملفك.'}</p></div>`;
  if(TS.out)h+=TS.out.html;
+ $('#main').innerHTML=h;
+}
+const coObj=()=>(TS.cos||[]).find(c=>c.id===TS.coSel)||null;
+window.tplCo=v=>{TS.coSel=v;TS.out=null;vGen()};
+window.tplGoCo=()=>{TS.view='co';TS.coDraft=null;if(TS.cos===null)coLoad().then(()=>{if(CURV()==='tpl')RENDER()});RENDER()};
+window.tplCoEdit=id=>{TS.coDraft=id?Object.assign({},(TS.cos||[]).find(c=>c.id===id)||{}):null;vCo()};
+window.tplCoSave=async()=>{
+ const g=k=>{const el=document.getElementById(k);return el?String(el.value||'').trim():''};
+ const n=g('con');if(!n){alert('اكتب اسم الشركة');return}
+ const d=TS.coDraft||{};
+ const rec={id:d.id||('co'+Date.now().toString(36)+Math.random().toString(36).slice(2,4)),n:n,own:g('coo'),cr:g('coc'),addr:g('coa'),at:new Date().toISOString()};
+ try{const r=await window.COIO.put(rec);
+  if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحفظ');
+  TS.coDraft=null;await coLoad();TS.coSel=rec.id;vCo();
+ }catch(e){alert('تعذر حفظ الشركة: '+(e&&(e.code||e.message)||e))}
+};
+window.tplCoDel=async id=>{
+ if(!canManage()){alert('حذف الشركات للمدير فقط');return}
+ if(!confirm('حذف الشركة؟'))return;
+ try{const r=await window.COIO.del(id);if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحذف');
+  await coLoad();if(TS.coSel===id)TS.coSel='';vCo();
+ }catch(e){alert('تعذر الحذف: '+(e&&(e.code||e.message)||e))}
+};
+function vCo(){
+ const items=TS.cos||[],d=TS.coDraft||null,can=canManage();
+ let h=`<div class="top"><h2>🏢 شركات المستندات</h2><div class="noprint"><button class="btn g" onclick="tplBack()">رجوع للنماذج</button></div></div>`;
+ h+=`<div class="box"><p class="mut">بيانات الشركة اللي بتتكتب في عقد العمل. تكتبها مرة واحدة هنا؛ ولو بتكتب عقود لأكتر من شركة، ضيف كل شركة واختارها وقت إنشاء العقد. العلامات في قالب Word: ${COF.map(f=>`<code>{{${f[1]}}}</code>`).join(' ')}</p>`;
+ if(!can)h+=`<div class="al">إضافة أو تعديل الشركات للمدير أو من عنده صلاحية تعديل الإعدادات.</div>`;
+ if(can)h+=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+  <label>اسم الشركة<input id="con" value="${E(d?d.n:'')}" style="min-width:220px"></label>
+  <label>اسم صاحب العمل أو المدير المسؤول<input id="coo" value="${E(d?d.own:'')}" style="min-width:240px"></label>
+  <label>السجل التجاري<input id="coc" value="${E(d?d.cr:'')}"></label>
+  <label>عنوان الشركة<input id="coa" value="${E(d?d.addr:'')}" style="min-width:260px"></label>
+  <button class="btn" onclick="tplCoSave()">${d?'حفظ التعديل':'إضافة شركة'}</button>
+  ${d?'<button class="btn g" onclick="tplCoEdit(\'\')">إلغاء</button>':''}
+ </div>`;
+ h+=`</div><div class="box"><div class="tw"><table><tr><th>الشركة</th><th>صاحب العمل / المدير</th><th>السجل التجاري</th><th>العنوان</th><th></th></tr>
+ ${items.map(c=>`<tr><td><b>${E(c.n)}</b></td><td>${E(c.own||'')}</td><td>${E(c.cr||'')}</td><td>${E(c.addr||'')}</td>
+  <td class="noprint">${can?`<button class="btn s" onclick="tplCoEdit('${c.id}')">تعديل</button> <button class="btn s r" onclick="tplCoDel('${c.id}')">حذف</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">مفيش شركات محفوظة بعد.</td></tr>'}
+ </table></div></div>`;
+ $('#main').innerHTML=h;
+}
+window.tplFxEdit=async id=>{
+ TS.busy='جارٍ فتح النموذج...';TS.view='list';vList();
+ try{
+  const r=await window.TPLIO.get(id);
+  if(!r||!r.ok)throw new Error((r&&r.err)||'مش موجود');
+  const t=r.tpl;t.fx=t.fx||{};
+  const fxFields=(t.f||[]).filter(x=>x.s==='fixed');
+  if(!fxFields.length){TS.busy='';alert('النموذج ده مافيهوش بيانات ثابتة — كل علاماته من بيانات الموظف أو الشركة.');vList();return}
+  TS.fxDraft=t;TS.busy='';TS.view='fx';RENDER();
+ }catch(e){TS.busy='';alert('تعذر فتح النموذج: '+(e&&(e.code||e.message)||e));vList()}
+};
+window.tplFxSet=(p,v)=>{if(TS.fxDraft){TS.fxDraft.fx=TS.fxDraft.fx||{};TS.fxDraft.fx[p]=v}};
+window.tplFxSave=async()=>{
+ const t=TS.fxDraft;if(!t)return;
+ TS.busy='جارٍ الحفظ...';vFx();
+ try{
+  const r=await window.TPLIO.put(t);
+  if(!r||!r.ok)throw new Error((r&&r.err)||'فشل الحفظ');
+  TS.fxDraft=null;TS.busy='';TS.items=null;TS.view='list';await listLoad();TS.msg='اتحفظت البيانات الثابتة.';
+ }catch(e){TS.busy='';alert('تعذر الحفظ: '+(e&&(e.code||e.message)||e));vFx()}
+};
+window.tplFxBack=()=>{TS.fxDraft=null;TS.view='list';RENDER()};
+function vFx(){
+ const t=TS.fxDraft;if(!t)return window.tplFxBack();
+ const fxFields=(t.f||[]).filter(x=>x.s==='fixed'),fx=t.fx||{};
+ const empty=fxFields.filter(x=>!String(fx[x.p]||'').trim()).length;
+ let h=`<div class="top"><h2>🧾 البيانات الثابتة — ${E(t.n)}</h2><div class="noprint"><button class="btn g" onclick="tplFxBack()">رجوع</button></div></div>`;
+ if(TS.busy)h+=`<div class="al">${E(TS.busy)}</div>`;
+ h+=`<div class="box"><p class="mut">البيانات دي بتتحفظ مع النموذج وبتتكرر في كل مستند بتعمله منه. عدّلها هنا في أي وقت.</p>
+ <div class="tw"><table><tr><th>البيان</th><th>القيمة</th></tr>
+ ${fxFields.map(x=>`<tr><td><code>{{${E(x.p)}}}</code></td><td><input style="min-width:340px" value="${E(fx[x.p]||'')}" oninput="tplFxSet('${E(x.p).replace(/'/g,'')}',this.value)"></td></tr>`).join('')}
+ </table></div>${empty?`<p class="mut" style="color:var(--warn)">${empty} بيان لسه فاضي — هيطلع فاضي في المستند.</p>`:''}
+ </div><div class="noprint"><button class="btn" onclick="tplFxSave()">حفظ</button></div>`;
  $('#main').innerHTML=h;
 }
 window.tplEmp=v=>{TS.emp=v;TS.out=null;vGen()};
@@ -1396,7 +1510,7 @@ window.tplGen=async()=>{
   if(t.k==='docx'){
    const e=all.find(x=>x.id===TS.emp);if(!e)throw new Error('اختار موظف');
    if(typeof JSZip==='undefined'||typeof mammoth==='undefined')throw new Error('مكتبات Word مش محملة، اتأكد من الاتصال بالإنترنت');
-   const blob=await docxFill(t.data,mapValues(t,e,mo)),buf=await blob.arrayBuffer();
+   const blob=await docxFill(t.data,mapValues(t,e,mo,coObj())),buf=await blob.arrayBuffer();
    const html=(await mammoth.convertToHtml({arrayBuffer:buf})).value;
    TS.out={html:`<div class="box"><div class="top"><h3>المستند — ${E(e.name)}</h3><span class="noprint"><button class="btn s" onclick="tplDl()">⬇ تحميل Word</button><button class="btn s g" onclick="tplPrint()">🖨 طباعة / PDF</button></span></div>
     <div class="al" style="color:var(--warn)">الطباعة من هنا تقريبية. لو التنسيق مهم، حمّل ملف Word واطبع منه — هو نفس قالبك بالحرف.</div>
@@ -1482,7 +1596,7 @@ window.tplPrint=()=>{
 };
 window.tplPrintClose=()=>{const o=document.getElementById('tpPv');if(o)o.innerHTML='';document.body.style.overflow=''};
 /* ===== واجهة برمجية للاختبار ===== */
-window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,autoSrc:autoSrc,values:values,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScan,xlsxFill:xlsxFill,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
+window.tplPickDoc=tplPickDoc;window.tplPickPage=tplPickPage;window.TPL={FIELDS:FIELDS,COF:COF,DTYPES:DTYPES,DLABEL:DLABEL,autoSrc:autoSrc,values:values,mapValues:mapValues,scanXml:scanXml,fillXml:fillXml,docxScan:docxScan,docxFill:docxFill,xlsxScan:xlsxScan,xlsxFill:xlsxFill,compose:compose,pdfPageImages:pdfPageImages,imagePage:imagePage,DT:DT,NUM:NUM,MOAR:MOAR,birthOf:birthOf,state:TS};
 })();
 
 </script>
